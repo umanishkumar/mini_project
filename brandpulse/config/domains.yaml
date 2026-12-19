@@ -1,0 +1,81 @@
+domains:
+  tech_gadgets:
+    display_name: "Tech & Gadgets"
+    trained_models_available: true
+    sub_niches:
+      - "smartphone reviews (budget and mid-range)"
+      - "gaming gear and gaming laptops"
+      - "earbuds smartwatches and accessories"
+    seed_hashtags:
+      - "#smartphonereview"
+      - "#budgetsmartphone"
+      - "#techreview"
+      - "#gaminglaptop"
+      - "#gaminggear"
+      - "#unboxing"
+      - "#smartwatch"
+      - "#earbuds"
+
+  beauty_skincare:
+    display_name: "Beauty & Skincare"
+    trained_models_available: true
+    sub_niches:
+      - "skincare routines"
+      - "makeup tutorials"
+      - "haircare"
+    seed_hashtags:
+      - "#skincareroutine"
+      - "#skincaretips"
+      - "#sunscreen"
+      - "#makeuptutorial"
+      - "#makeupreview"
+      - "#haircare"
+      - "#skincareproducts"
+
+  fashion_apparel:
+    display_name: "Fashion & Apparel"
+    trained_models_available: true
+    sub_niches:
+      - "streetwear and Gen-Z style"
+      - "ethnic and festive wear"
+      - "budget and thrift styling"
+    seed_hashtags:
+      - "#streetwear"
+      - "#ootd"
+      - "#outfitideas"
+      - "#ethnicwear"
+      - "#fashionhaul"
+      - "#thriftfashion"
+      - "#stylingtips"
+
+  food_beverage:
+    display_name: "Food & Beverage"
+    trained_models_available: true
+    sub_niches:
+      - "home cooking and recipes"
+      - "cafes and street food"
+      - "healthy and high-protein eating"
+    seed_hashtags:
+      - "#recipe"
+      - "#homecooking"
+      - "#foodreel"
+      - "#streetfood"
+      - "#cafe"
+      - "#healthyrecipes"
+      - "#foodreview"
+
+  fitness_wellness:
+    display_name: "Fitness & Wellness"
+    trained_models_available: true
+    sub_niches:
+      - "gym and strength training"
+      - "home workouts and yoga"
+      - "healthy habits"
+    seed_hashtags:
+      - "#gymworkout"
+      - "#strengthtraining"
+      - "#homeworkout"
+      - "#yoga"
+      - "#fitnesstips"
+      - "#fitnessmotivation"
+      - "#healthyhabits"

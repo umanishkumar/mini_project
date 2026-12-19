@@ -1,0 +1,169 @@
+"""Brand Preference Profile: tone, length, humour, hook_style, formats, topics with lifecycle statuses."""
+
+from __future__ import annotations
+
+import json
+import threading
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Optional
+
+PREF_DIMENSIONS: tuple[str, ...] = ("tone", "length", "humour", "hook_style", "formats", "topics")
+VALID_STATUSES: tuple[str, ...] = ("temporary", "repeated", "confirmed", "inferred")
+VALID_SIGNALS: tuple[str, ...] = (
+    "approve",
+    "reject",
+    "edit",
+    "save",
+    "repeated_topic_selection",
+    "authorised_performance",
+)
+PROMOTE_THRESHOLD = 3
+
+PREFERENCES_FILE = Path(__file__).parent / "data" / "preferences.json"
+_LOCK = threading.Lock()
+
+
+def default_preference_profile(brand_id: str) -> dict[str, Any]:
+    return {
+        "brand_id": brand_id,
+        "preferences": {
+            dim: {
+                "value": [] if dim in ("formats", "topics") else "",
+                "status": "temporary",
+                "signal_count": 0,
+                "last_signal": None,
+                "counts": {},
+            }
+            for dim in PREF_DIMENSIONS
+        },
+        "signal_log": [],
+        "updated_at": datetime.now(timezone.utc).isoformat(),
+    }
+
+
+def _load_all(pref_file: Path = PREFERENCES_FILE) -> dict[str, dict[str, Any]]:
+    if not pref_file.exists():
+        return {}
+    try:
+        return json.loads(pref_file.read_text(encoding="utf-8")) or {}
+    except Exception:
+        return {}
+
+
+def _save_all(data: dict[str, dict[str, Any]], pref_file: Path = PREFERENCES_FILE) -> None:
+    pref_file.parent.mkdir(parents=True, exist_ok=True)
+    pref_file.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
+
+
+def get_preferences(brand_id: str, pref_file: Path = PREFERENCES_FILE) -> dict[str, Any]:
+    with _LOCK:
+        all_prefs = _load_all(pref_file)
+        if brand_id not in all_prefs:
+            return default_preference_profile(brand_id)
+        return all_prefs[brand_id]
+
+
+def record_preference_signal(
+    brand_id: str,
+    signal_type: str,
+    updates: dict[str, Any],
+    confirm: bool = False,
+    pref_file: Path = PREFERENCES_FILE,
+) -> dict[str, Any]:
+    """Record a preference signal; never promote to permanent from a single request."""
+    sig = signal_type.strip().lower()
+    if sig not in VALID_SIGNALS:
+        sig = "approve"
+
+    with _LOCK:
+        all_prefs = _load_all(pref_file)
+        profile = all_prefs.get(brand_id) or default_preference_profile(brand_id)
+        prefs = profile["preferences"]
+
+        for dim, raw_val in (updates or {}).items():
+            if dim not in PREF_DIMENSIONS or raw_val is None:
+                continue
+            slot = prefs[dim]
+            counts: dict[str, int] = dict(slot.get("counts") or {})
+
+            vals = raw_val if isinstance(raw_val, list) else [raw_val]
+            clean_vals = [str(v).strip() for v in vals if str(v).strip()]
+            if not clean_vals:
+                continue
+
+            if sig == "reject":
+                for v in clean_vals:
+                    counts[v] = max(0, counts.get(v, 0) - 1)
+                    if isinstance(slot["value"], list) and v in slot["value"]:
+                        slot["value"] = [x for x in slot["value"] if x != v]
+                    elif slot["value"] == v:
+                        slot["value"] = ""
+                slot["counts"] = counts
+                slot["last_signal"] = sig
+                continue
+
+            for v in clean_vals:
+                counts[v] = counts.get(v, 0) + 1
+            slot["counts"] = counts
+            slot["signal_count"] = int(slot.get("signal_count", 0)) + 1
+            slot["last_signal"] = sig
+
+            if dim in ("formats", "topics"):
+                ranked = [k for k, cnt in sorted(counts.items(), key=lambda kv: kv[1], reverse=True) if cnt > 0]
+                slot["value"] = ranked[:5]
+            else:
+                slot["value"] = clean_vals[-1]
+
+            # Status lifecycle: never permanent on 1 request unless explicit user confirmation
+            if confirm or sig == "edit":
+                slot["status"] = "confirmed"
+            elif sig == "authorised_performance" and slot.get("status") != "confirmed":
+                slot["status"] = "inferred"
+            else:
+                top_count = max(counts.values()) if counts else 0
+                if slot.get("status") == "confirmed":
+                    pass
+                elif top_count >= PROMOTE_THRESHOLD:
+                    slot["status"] = "repeated"
+                else:
+                    slot["status"] = "temporary"
+
+        profile["signal_log"] = (profile.get("signal_log") or [])[-29:] + [
+            {
+                "signal": sig,
+                "updates": updates,
+                "confirm": confirm,
+                "at": datetime.now(timezone.utc).isoformat(),
+            }
+        ]
+        profile["updated_at"] = datetime.now(timezone.utc).isoformat()
+        all_prefs[brand_id] = profile
+        _save_all(all_prefs, pref_file)
+        return profile
+
+
+def update_preferences(
+    brand_id: str,
+    preferences_patch: dict[str, Any],
+    confirm: bool = True,
+    pref_file: Path = PREFERENCES_FILE,
+) -> dict[str, Any]:
+    """Explicit user edit/confirm of preference dimensions."""
+    return record_preference_signal(
+        brand_id=brand_id,
+        signal_type="edit",
+        updates=preferences_patch,
+        confirm=confirm,
+        pref_file=pref_file,
+    )
+
+
+def reset_preferences(brand_id: str, pref_file: Path = PREFERENCES_FILE) -> dict[str, Any]:
+    """Reset a brand's preference profile back to clean defaults."""
+    with _LOCK:
+        all_prefs = _load_all(pref_file)
+        fresh = default_preference_profile(brand_id)
+        all_prefs[brand_id] = fresh
+        _save_all(all_prefs, pref_file)
+        return fresh

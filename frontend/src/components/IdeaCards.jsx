@@ -6,21 +6,28 @@ import {
   Play,
   RotateCcw,
   Sparkles,
+  ThumbsDown,
+  ThumbsUp,
 } from 'lucide-react'
+import { api } from '../api.js'
+import LearnedWeightsPanel from './LearnedWeightsPanel.jsx'
+import PreferencePanel from './PreferencePanel.jsx'
 
 function IdeaCard({
   idea,
   index,
+  brand,
   onSelect,
   loading,
+  onFeedbackRecorded,
 }) {
   const [showPrompt, setShowPrompt] = useState(false)
+  const [feedbackState, setFeedbackState] = useState(null)
+  const [submittingFeedback, setSubmittingFeedback] = useState(false)
 
-  const score =
-    idea.viral_score ??
-    idea.score ??
-    idea.viralScore ??
-    0
+  const originality = Number(idea.originality ?? 0)
+  const voiceMatch = Number(idea.voice_match ?? 0)
+  const opportunityScore = Number(idea.opportunity_score ?? 0)
 
   const title =
     idea.title ||
@@ -35,15 +42,17 @@ function IdeaCard({
     ''
 
   const rationale =
+    idea.why_it_fits ||
     idea.rationale ||
     idea.why_it_works ||
     idea.reason ||
     ''
 
   const prompt =
+    idea.image_prompt ||
+    idea.visual_direction ||
     idea.video_prompt ||
     idea.prompt ||
-    idea.videoPrompt ||
     ''
 
   const hashtags = idea.hashtags || []
@@ -55,13 +64,34 @@ function IdeaCard({
         ? 'var(--purple)'
         : 'var(--coral)'
 
+  async function handleFeedback(action) {
+    if (submittingFeedback) return
+    setSubmittingFeedback(true)
+    try {
+      await api.submitFeedback({
+        idea_id: idea.id || `idea-${index + 1}`,
+        topic_id: idea.topic_id || 'general',
+        action,
+        brand_id: brand?.brand_id || null,
+        brand_name: brand?.name || 'default',
+        momentum: opportunityScore || 0.5,
+        fit: voiceMatch || 0.5,
+        whitespace: originality || 0.5,
+      })
+      setFeedbackState(action)
+      if (onFeedbackRecorded) onFeedbackRecorded()
+    } catch {
+      // Safe fallback: ignore UI crash
+    } finally {
+      setSubmittingFeedback(false)
+    }
+  }
+
   return (
     <article
-      className={`idea-workspace-card ${index === 0 ? 'idea-featured' : ''
-        }`}
+      className={`idea-workspace-card ${index === 0 ? 'idea-featured' : ''}`}
     >
-      {/* Image / visual area */}
-
+      {/* Visual header */}
       <div
         className="idea-visual"
         style={{
@@ -83,35 +113,74 @@ function IdeaCard({
         </div>
 
         <div className="idea-score">
-          <span>{Number(score)}</span>
-          <small>viral</small>
+          <span>{Math.round(opportunityScore * 100)}%</span>
+          <small>opportunity</small>
         </div>
       </div>
 
       {/* Content */}
-
       <div className="idea-content">
+        {idea.topic_label && (
+          <div style={{ fontSize: 11, fontWeight: 600, opacity: 0.78, marginBottom: 4 }}>
+            Topic: {idea.topic_label}
+            {idea.low_confidence ? ' · Low confidence' : ''}
+            {idea.source === 'fallback' ? ' · Safe fallback' : ''}
+          </div>
+        )}
 
-        <h2 className="idea-title">
-          {title}
-        </h2>
+        <h2 className="idea-title">{title}</h2>
 
-        {caption && (
-          <p className="idea-description">
-            {caption}
+        {caption && <p className="idea-description">{caption}</p>}
+        {rationale && <p className="idea-rationale">{rationale}</p>}
+
+        {/* Critic scores */}
+        <div
+          style={{
+            display: 'flex',
+            flexWrap: 'wrap',
+            gap: 8,
+            marginBottom: 10,
+            fontSize: 11,
+          }}
+        >
+          <span
+            style={{
+              padding: '3px 8px',
+              borderRadius: 999,
+              background: 'rgba(109, 101, 173, 0.2)',
+            }}
+          >
+            Originality: {(originality * 100).toFixed(0)}%
+          </span>
+          <span
+            style={{
+              padding: '3px 8px',
+              borderRadius: 999,
+              background: 'rgba(184, 99, 158, 0.2)',
+            }}
+          >
+            Voice Match: {(voiceMatch * 100).toFixed(0)}%
+          </span>
+        </div>
+
+        {idea.critic_note && (
+          <p style={{ fontSize: 11, opacity: 0.7, marginBottom: 10 }}>
+            {idea.critic_note}
           </p>
         )}
 
-        {/* Why it works — compact */}
-
-        {rationale && (
-          <p className="idea-rationale">
-            {rationale}
-          </p>
-        )}
+        {/* Phase 3 Structured Recommendation Details */}
+        <div style={{ fontSize: 11.5, opacity: 0.85, marginBottom: 10, display: 'grid', gap: 4 }}>
+          {idea.supporting_trend && <div><strong>Supporting Trend:</strong> {idea.supporting_trend}</div>}
+          {idea.hook && <div><strong>Hook:</strong> {idea.hook}</div>}
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+            {idea.format && <span><strong>Format:</strong> {idea.format}</span>}
+            {idea.audience && <span><strong>Audience:</strong> {idea.audience}</span>}
+            {idea.objective && <span><strong>Objective:</strong> {idea.objective}</span>}
+          </div>
+        </div>
 
         {/* Hashtags */}
-
         {hashtags.length > 0 && (
           <div className="idea-tags">
             {hashtags.slice(0, 4).map((tag, tagIndex) => (
@@ -124,42 +193,81 @@ function IdeaCard({
         )}
 
         {/* Prompt */}
-
         {prompt && (
           <div className="idea-prompt">
-
-            <button
-              type="button"
-              onClick={() =>
-                setShowPrompt(!showPrompt)
-              }
-            >
+            <button type="button" onClick={() => setShowPrompt(!showPrompt)}>
               <span>
                 <Sparkles size={11} />
-                Video direction
+                Visual / Image prompt
               </span>
-
               <ChevronDown
                 size={14}
                 style={{
-                  transform: showPrompt
-                    ? 'rotate(180deg)'
-                    : 'rotate(0deg)',
+                  transform: showPrompt ? 'rotate(180deg)' : 'rotate(0deg)',
                 }}
               />
             </button>
 
-            {showPrompt && (
-              <div className="idea-prompt-text">
-                {prompt}
-              </div>
-            )}
-
+            {showPrompt && <div className="idea-prompt-text">{prompt}</div>}
           </div>
         )}
 
-        {/* Action */}
+        {/* Approve / Reject feedback */}
+        <div style={{ display: 'flex', gap: 8, marginBottom: 10 }}>
+          <button
+            type="button"
+            disabled={submittingFeedback}
+            onClick={() => handleFeedback('approve')}
+            style={{
+              flex: 1,
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: 6,
+              padding: '6px 10px',
+              borderRadius: 8,
+              fontSize: 12,
+              cursor: 'pointer',
+              border: '1px solid rgba(74, 222, 128, 0.4)',
+              background:
+                feedbackState === 'approve'
+                  ? 'rgba(74, 222, 128, 0.25)'
+                  : 'transparent',
+              color: 'inherit',
+            }}
+          >
+            <ThumbsUp size={13} />
+            Approve
+          </button>
 
+          <button
+            type="button"
+            disabled={submittingFeedback}
+            onClick={() => handleFeedback('reject')}
+            style={{
+              flex: 1,
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: 6,
+              padding: '6px 10px',
+              borderRadius: 8,
+              fontSize: 12,
+              cursor: 'pointer',
+              border: '1px solid rgba(248, 113, 113, 0.4)',
+              background:
+                feedbackState === 'reject'
+                  ? 'rgba(248, 113, 113, 0.25)'
+                  : 'transparent',
+              color: 'inherit',
+            }}
+          >
+            <ThumbsDown size={13} />
+            Reject
+          </button>
+        </div>
+
+        {/* Action */}
         <button
           type="button"
           onClick={() => onSelect(idea)}
@@ -168,14 +276,10 @@ function IdeaCard({
         >
           <span>
             <Play size={14} />
-            {loading
-              ? 'Preparing guide...'
-              : 'Build production guide'}
+            {loading ? 'Preparing guide...' : 'Build production guide'}
           </span>
-
           <ArrowRight size={16} />
         </button>
-
       </div>
     </article>
   )
@@ -189,15 +293,13 @@ export default function IdeaCards({
   onRegenerate,
   regenerating,
 }) {
+  const [weightsRefreshKey, setWeightsRefreshKey] = useState(0)
+
   return (
     <div className="page-container ideas-page">
-
       {/* Hero */}
-
       <div className="ideas-hero">
-
         <div>
-
           <div className="ideas-kicker">
             <Sparkles size={13} />
             AI CONTENT CONCEPTS
@@ -211,12 +313,8 @@ export default function IdeaCards({
 
           <p>
             A few creative directions built around{' '}
-            <strong>
-              {brand?.name || 'your brand'}
-            </strong>
-            .
+            <strong>{brand?.name || 'your brand'}</strong>.
           </p>
-
         </div>
 
         <button
@@ -227,46 +325,42 @@ export default function IdeaCards({
         >
           <RotateCcw
             size={14}
-            className={
-              regenerating
-                ? 'animate-spin'
-                : ''
-            }
+            className={regenerating ? 'animate-spin' : ''}
           />
-
-          {regenerating
-            ? 'Creating...'
-            : 'Try new ideas'}
+          {regenerating ? 'Creating...' : 'Try new ideas'}
         </button>
-
       </div>
 
-      {/* Ideas */}
+      <LearnedWeightsPanel
+        brandName={brand?.name}
+        brandId={brand?.brand_id}
+        refreshKey={weightsRefreshKey}
+      />
 
+      <PreferencePanel brand={brand} />
+
+      {/* Ideas */}
       {ideas?.length > 0 ? (
         <div className="ideas-grid">
-
           {ideas.map((idea, index) => (
             <IdeaCard
               key={idea.id || index}
               idea={idea}
               index={index}
+              brand={brand}
               onSelect={onSelectIdea}
               loading={loading}
+              onFeedbackRecorded={() => setWeightsRefreshKey((k) => k + 1)}
             />
           ))}
-
         </div>
       ) : (
         <div className="ideas-empty">
-
           <div className="ideas-empty-icon">
             <Sparkles size={24} />
           </div>
 
-          <h2>
-            No concepts to display yet.
-          </h2>
+          <h2>No concepts to display yet.</h2>
 
           <p>
             Generate concepts from your brand context and
@@ -282,10 +376,8 @@ export default function IdeaCards({
             <Sparkles size={14} />
             {regenerating ? 'Creating concepts...' : 'Generate concepts'}
           </button>
-
         </div>
       )}
-
     </div>
   )
 }

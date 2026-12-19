@@ -29,8 +29,12 @@ import urllib.request
 from datetime import datetime
 from typing import Any, Literal, Optional
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
+
+from guardrails.dependency import guard_input_dependency
+from guardrails.policy import to_system_prompt_rules
+from guardrails.schemas import IntelligenceRequestSchema as IntelligenceRequest
 
 
 logger = logging.getLogger("brandpulse.intelligence")
@@ -159,36 +163,7 @@ DeliverableType = Literal[
 # 3. REQUEST AND RESPONSE MODELS
 # ============================================================
 
-class IntelligenceRequest(BaseModel):
-    user_request: str = Field(
-        ...,
-        min_length=5,
-        max_length=5000,
-    )
-
-    brand_context: dict[str, Any] = Field(
-        default_factory=dict,
-    )
-
-    preferred_channels: list[str] = Field(
-        default_factory=list,
-        max_length=12,
-    )
-
-    constraints: list[str] = Field(
-        default_factory=list,
-        max_length=20,
-    )
-
-    original_user_request: Optional[str] = Field(
-        default=None,
-        max_length=5000,
-    )
-
-    clarification_response: Optional[str] = Field(
-        default=None,
-        max_length=2000,
-    )
+# IntelligenceRequest imported from guardrails.schemas (user_request 15-2000 chars + normalized)
 
 
 class Intent(BaseModel):
@@ -287,7 +262,8 @@ class IntelligencePlan(BaseModel):
 # 4. UNIVERSAL INTELLIGENCE SYSTEM PROMPT
 # ============================================================
 
-SYSTEM_PROMPT = """
+SYSTEM_PROMPT = to_system_prompt_rules() + """
+
 You are BrandPulse, a universal intelligence planning system.
 
 Your responsibility is to understand what the user actually wants,
@@ -2323,6 +2299,7 @@ def _call_groq(payload: dict[str, Any]) -> dict[str, Any]:
 @router.post(
     "/plan",
     response_model=IntelligencePlan,
+    dependencies=[Depends(guard_input_dependency)],
 )
 async def create_intelligence_plan(
     request: IntelligenceRequest,

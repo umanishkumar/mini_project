@@ -396,7 +396,7 @@ export default function VideoStudio({
                 COMPLETE VOICEOVER SCRIPT
                 <CopyButton text={blueprint.voiceover_script} />
               </div>
-              <p>{blueprint.voiceover_script}</p>
+              <p style={{ whiteSpace: 'pre-line', lineHeight: 1.7 }}>{blueprint.voiceover_script}</p>
             </div>
           )}
         </section>

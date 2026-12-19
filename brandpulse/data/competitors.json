@@ -1,0 +1,46 @@
+[
+  {
+    "brand_id": "brand_aether-skin_96a7548d",
+    "name": "mamaearth",
+    "updated_at": "2026-12-19T18:03:34.912743+00:00",
+    "created_at": "2026-12-19T17:43:24.318896+00:00"
+  },
+  {
+    "brand_id": "brand_aether-skin_96a7548d",
+    "name": "plum",
+    "updated_at": "2026-12-19T18:03:34.921424+00:00",
+    "created_at": "2026-12-19T17:43:24.326414+00:00"
+  },
+  {
+    "brand_id": "brand_phase2_test",
+    "name": "phone_lab_reviews",
+    "handle": "@phone_lab_reviews",
+    "profile_link": "https://www.instagram.com/phone_lab_reviews/",
+    "niche": "Tech & Gadgets",
+    "main_content_themes": [],
+    "observable_content_patterns": [],
+    "public_engagement_indicators": {},
+    "relevance_score": null,
+    "relevance_breakdown": {},
+    "why_relevant": null,
+    "status": "confirmed",
+    "manual": true,
+    "posts": [],
+    "deep_analysis": {
+      "handle": "@phone_lab_reviews",
+      "topics": [],
+      "formats": [
+        "Short-form video / Carousel"
+      ],
+      "hooks": [
+        "Educational product problem-solution opener"
+      ],
+      "audience_reactions": "Public avg likes ~0 across 1 observed posts.",
+      "content_gaps": [
+        "smartphonereview"
+      ]
+    },
+    "updated_at": "2026-12-19T19:50:57.206485+00:00",
+    "created_at": "2026-12-19T18:16:35.052970+00:00"
+  }
+]

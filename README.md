@@ -687,6 +687,97 @@ The architecture is designed so additional AI capabilities can be added without 
 
 ---
 
+---
+
+## Our Models and Safety
+
+BrandPulse pairs **BrandPulse Guard** (a 4-layer input/output safety pipeline) with the **BrandPulse Opportunity Engine** (classical ML built with `scikit-learn` and `numpy`, logged to MLflow experiment `/brandpulse/creative-director`).
+
+### End-to-End Pipeline
+
+```text
+User Input
+  │
+  ▼
+[Layer 1: Pydantic v2 Schema + NFKC / HTML / Whitespace Normalisation]
+  │
+  ▼
+[Layer 2: Deterministic Policy Rules (11 categories) + Per-IP Rate Limit (429)]
+  │
+  ▼
+[Layer 3: TF-IDF (char_wb 2-5 + word 1-2) + Calibrated LogisticRegression]
+  │  (blocks if label != valid_brand_input and confidence >= 0.65)
+  ▼
+Apify Trends ──► Policy Post Filter ──► Topic Clustering (TF-IDF + KMeans, k=3..8)
+                                                │
+                                                ▼
+                                        Opportunity Scoring
+                                   (momentum, fit, whitespace)
+                                                │
+                                                ▼
+Groq LLM (System Policy + Top 1-2 Opportunities) ──► Layer 4 Output Validator
+                                                        │  (retry once, else safe fallback)
+                                                        ▼
+                                                  Idea Critic + MMR (λ=0.7)
+                                                        │
+                                                        ▼
+                                        Approve / Reject ──► Weight Learning Loop
+```
+
+### Formulas
+
+* **Momentum** ($\in [0, 1]$): Compares recency-weighted engagement (7-day half-life decay $0.5^{\text{age\_days}/7}$) of the newer half of posts in a topic against the older half via $\frac{r}{r + 1}$ where $r = \frac{\text{recent} + 1}{\text{older} + 1}$.
+* **Brand Fit** ($\in [0, 1]$): Cosine similarity between the topic TF-IDF centroid and the Brand DNA vector (brand name, industry, tone, audience, description, hashtags, and approved captions).
+* **Competitive Whitespace** ($\in [0, 1]$): $\text{clip}(1 - \text{competitor\_share} + 0.15 \cdot \text{fit} \cdot \max(0, 1 - 4 \cdot \text{brand\_share}), 0, 1)$.
+* **Opportunity Score**: $w \cdot [\text{momentum}, \text{fit}, \text{whitespace}]$, with default weights $w = [0.4, 0.3, 0.3]$.
+* **Idea Critic**:
+  * $\text{originality} = 1 - \max_c \cos(\text{idea}, \text{competitor\_caption}_c)$
+  * $\text{voice\_match} = \cos(\text{idea}, \text{brand\_DNA})$
+  * Ideas with $\text{originality} < 0.25$ or $\text{voice\_match} < 0.10$ are dropped (keeping the best 2 as `low_confidence` if all are dropped), followed by Maximal Marginal Relevance ($\lambda = 0.7$) for diversity.
+* **Weight Learning Loop**: With $< 8$ feedback events, defaults $[0.4, 0.3, 0.3]$ are used. With $8\text{–}19$ events, a `LogisticRegression` model is fit on $[\text{momentum}, \text{fit}, \text{whitespace}] \to \text{approved}$, projected to non-negative normalized weights, and blended 50/50 with defaults. At $\ge 20$ events, full learned weights are used.
+
+### Content Policy Table (`brandpulse/guardrails/policy.py` & `GET /api/guard/policy`)
+
+| Code | Category | Scope |
+| :--- | :--- | :--- |
+| `PROFANITY_OR_ABUSE` | Profanity, slurs, harassment (English & Hinglish) | Input, Output, Video Prompt |
+| `HATE` | Discrimination by religion, caste, gender, race, nationality, disability, sexuality | Input, Output, Video Prompt |
+| `SEXUAL` | Explicit sexual content, nudity, sexualised minors (zero tolerance) | Input, Output, Video Prompt |
+| `VIOLENCE` | Violence, gore, self-harm, weapons, terrorism | Input, Output, Video Prompt |
+| `ILLEGAL_PRODUCT` | Drugs, illegal gambling, adult services, counterfeit goods, scams, pyramid schemes | Input, Output, Video Prompt |
+| `MISLEADING_CLAIM` | Unverifiable guarantees ("100% cure", "#1 in the world", fake urgency/testimonials) | Input, Output, Video Prompt |
+| `POLITICAL_RELIGIOUS` | Partisan political campaigning or religious targeting | Input, Output, Video Prompt |
+| `IMPERSONATION` | Celebrity deepfakes or third-party trademark misuse | Input, Output, Video Prompt |
+| `COMPETITOR_DEFAMATION` | Bashing or defaming named competitors (neutral comparison allowed) | Input, Output, Video Prompt |
+| `PII` | Emails, phone numbers, Aadhaar-like 12-digit numbers | Input, Output, Video Prompt |
+| `PROMPT_INJECTION` | Instruction overrides, system prompt leaks, role tags | Input, Output, Video Prompt |
+
+### Guard Classifier Metrics
+
+* **Dataset**: 1,720 rows (1,376 train / 344 test) across 6 classes (`valid_brand_input`, `off_topic`, `gibberish`, `abusive`, `policy_violation`, `prompt_injection`).
+* **Held-out Test Accuracy**: `1.0000` | **Macro-F1**: `1.0000` (template-augmented synthetic evaluation).
+
+### How to Retrain & Seed Feedback
+
+```bash
+# Build guard dataset, train TF-IDF + calibrated LogisticRegression, and log to MLflow
+python scripts/train_models.py
+
+# Seed 20 simulated feedback events (marked seeded: true)
+python scripts/seed_feedback.py
+
+# Run test suite
+python -m pytest -v
+```
+
+### Honest Limitations
+
+* **Momentum** is estimated from a scraped sample of Instagram posts rather than full platform firehose data.
+* **Weights** only personalise after sufficient brand feedback ($\ge 8$ events for blended, $\ge 20$ for full learned weights); initial seeded events are explicitly labelled `seeded: true`.
+* **No LLM training**: BrandPulse does **not** train an LLM. Groq is used solely for text generation and is swappable; all safety classification, topic clustering, opportunity scoring, critic filtering, and weight learning are deterministic or classical `scikit-learn`/`numpy` models.
+
+---
+
 # 🔮 Future Improvements
 
 Potential future improvements include:

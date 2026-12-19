@@ -33,10 +33,24 @@ from typing import Optional
 import httpx
 import requests
 
-from fastapi import FastAPI, HTTPException, BackgroundTasks
+from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import StreamingResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel
+
+from guardrails.dependency import guard_input_dependency
+from auth import assert_brand_ownership, get_current_user
+from guardrails.policy import check_policy_text
+from guardrails.schemas import (
+    BrandConfig,
+    GenerateRequest,
+    VideoRequest,
+    normalize_text,
+)
+from ml.critic import critique_ideas
+from phase2_routes import router as phase2_router, set_apify_fetcher
+from creator_studio.routes import router as studio_router
 
 
 # =============================================================================
@@ -73,6 +87,32 @@ app = FastAPI(
     version="5.0.0",
 )
 app.include_router(intelligence_router)
+app.include_router(phase2_router)
+app.include_router(studio_router)
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_exception_handler(request: Request, exc: RequestValidationError):
+    errs = exc.errors()
+    first = errs[0] if errs else {}
+    err_type = str(first.get("type") or "")
+    loc = ".".join(str(x) for x in (first.get("loc") or []) if x != "body")
+    msg = str(first.get("msg") or "Invalid input")
+    code = "VALIDATION_ERROR"
+    if "min_length" in err_type or "too_short" in err_type or "missing" in err_type:
+        code = "EMPTY_OR_TOO_SHORT"
+    elif "max_length" in err_type or "too_long" in err_type:
+        code = "TOO_LONG"
+    return JSONResponse(
+        status_code=422,
+        content={
+            "error": "INPUT_REJECTED",
+            "code": code,
+            "field": loc or "input",
+            "message": msg,
+            "hint": "Check field length and formatting requirements.",
+        },
+    )
 
 app.add_middleware(
     CORSMiddleware,
@@ -96,27 +136,8 @@ video_jobs = {}
 
 
 # =============================================================================
-# PYDANTIC MODELS
+# PYDANTIC MODELS (imported from guardrails.schemas)
 # =============================================================================
-
-class BrandConfig(BaseModel):
-    name: str
-    tone: str
-    audience: str
-    competitors: list[str]
-    hashtags: list[str]
-    industry: Optional[str] = None
-    description: str = ""
-
-
-class GenerateRequest(BaseModel):
-    brand: BrandConfig
-    trends: dict
-
-
-class VideoRequest(BaseModel):
-    idea: dict
-    brand: BrandConfig
 
 
 # =============================================================================
@@ -2034,10 +2055,18 @@ def _build_trend_summary(
 # BRAND ENDPOINTS
 # =============================================================================
 
-@app.post("/api/brand")
-def save_brand(config: BrandConfig):
+@app.post("/api/brand", dependencies=[Depends(get_current_user), Depends(guard_input_dependency)])
+def save_brand(config: BrandConfig, current_user: Optional[dict] = Depends(get_current_user)):
 
     try:
+        data = config.model_dump()
+        data["name"] = normalize_text(data.get("name", ""))
+        data["description"] = normalize_text(data.get("description", ""))
+        data["audience"] = normalize_text(data.get("audience", ""))
+        target_bid = data.get("brand_id")
+        resolved_bid = assert_brand_ownership(current_user, target_bid)
+        if resolved_bid:
+            data["brand_id"] = resolved_bid
 
         with open(
             BRAND_FILE,
@@ -2046,7 +2075,7 @@ def save_brand(config: BrandConfig):
         ) as f:
 
             json.dump(
-                config.model_dump(),
+                data,
                 f,
                 indent=2,
                 ensure_ascii=False,
@@ -2054,9 +2083,11 @@ def save_brand(config: BrandConfig):
 
         return {
             "status": "saved",
-            "brand": config.model_dump(),
+            "brand": data,
         }
 
+    except HTTPException:
+        raise
     except Exception as exc:
 
         raise HTTPException(
@@ -2066,7 +2097,8 @@ def save_brand(config: BrandConfig):
 
 
 @app.get("/api/brand")
-def get_brand():
+def get_brand(brand_id: Optional[str] = None, current_user: Optional[dict] = Depends(get_current_user)):
+    resolved_bid = assert_brand_ownership(current_user, brand_id)
 
     if not os.path.exists(
         BRAND_FILE
@@ -2080,7 +2112,12 @@ def get_brand():
             encoding="utf-8",
         ) as f:
 
-            return json.load(f)
+            data = json.load(f)
+        if current_user is not None and isinstance(data, dict):
+            stored_bid = data.get("brand_id")
+            if stored_bid and resolved_bid and stored_bid != resolved_bid:
+                return None
+        return data
 
     except Exception as exc:
 
@@ -2094,7 +2131,7 @@ def get_brand():
 # TREND ENDPOINT
 # =============================================================================
 
-@app.post("/api/trends")
+@app.post("/api/trends", dependencies=[Depends(guard_input_dependency)])
 def get_trends(config: BrandConfig):
     """Fetch, filter, summarize, and persist relevant live trends."""
 
@@ -2455,7 +2492,7 @@ def _call_groq(
 # =============================================================================
 
 
-@app.post("/api/generate")
+@app.post("/api/generate", dependencies=[Depends(guard_input_dependency)])
 def generate_ideas(request: GenerateRequest):
     """
     Generate valuable, original marketing ideas using Groq.
@@ -2737,6 +2774,10 @@ Return only the JSON array.
                 )
                 continue
 
+            if "visual_direction" not in idea and idea.get("image_prompt"):
+                idea["visual_direction"] = idea["image_prompt"]
+            idea.pop("viral_score", None)
+
             # Report exactly which required fields are missing.
             missing = [
                 field for field in required_text_fields
@@ -2796,10 +2837,19 @@ Return only the JSON array.
             len(valid_ideas),
         )
 
+        critiqued = critique_ideas(
+            valid_ideas,
+            brand.model_dump(),
+            trends.get("posts") or [],
+        )
+        for idx, item in enumerate(critiqued):
+            item.setdefault("opportunity_score", round(0.5 * item.get("originality", 0.5) + 0.5 * item.get("voice_match", 0.5), 4))
+            item.pop("viral_score", None)
+
         return {
             "status": "success",
             "model": GROQ_MODEL,
-            "ideas": valid_ideas,
+            "ideas": critiqued,
             "data_mode": data_mode,
         }
 
@@ -2993,7 +3043,22 @@ def _build_video_prompt(
         idea.get(
             "visual_direction"
         )
+        or idea.get("image_prompt")
     )
+
+    for fld, val in (("title", title), ("hook", hook), ("concept", concept), ("visual_direction", visual_direction)):
+        is_safe, code, msg, hint = check_policy_text(val)
+        if not is_safe:
+            raise HTTPException(
+                status_code=422,
+                detail={
+                    "error": "INPUT_REJECTED",
+                    "code": code,
+                    "field": fld,
+                    "message": msg,
+                    "hint": hint,
+                },
+            )
 
     tone = _clean_text(
         idea.get("tone")
@@ -3319,7 +3384,13 @@ def _run_video_generation(
 # =============================================================================
 
 
-@app.post("/api/video/blueprint")
+@app.post("/api/video", dependencies=[Depends(guard_input_dependency)])
+def start_video_generation(request: VideoRequest):
+    """Video generation is out of scope in Phase 2; returns 501 after input guardrails."""
+    raise HTTPException(status_code=501, detail="Video generation is out of scope in Phase 2.")
+
+
+@app.post("/api/video/blueprint", dependencies=[Depends(guard_input_dependency)])
 def generate_video_blueprint(request: VideoRequest):
     """
     Universal BrandPulse content production blueprint generator.
@@ -4644,6 +4715,9 @@ def download_video(
                 f"{exc}"
             ),
         )
+
+
+set_apify_fetcher(_fetch_apify)
 
 
 # =============================================================================

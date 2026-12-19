@@ -12,6 +12,9 @@ import {
   ExternalLink,
 } from 'lucide-react'
 import IntelligenceRadar from './IntelligenceRadar.jsx'
+import OpportunityMap from './OpportunityMap.jsx'
+import LearnedWeightsPanel from './LearnedWeightsPanel.jsx'
+import WindowedTrendsPanel from './WindowedTrendsPanel.jsx'
 
 function formatNumber(value) {
   const num = Number(value ?? 0)
@@ -259,8 +262,60 @@ export default function TrendFeed({
   trends,
   onGenerate,
   generating,
+  onRefreshTrends,
+  refreshingTrends,
 }) {
-  if (!trends) return null
+  if (!trends) {
+    return (
+      <div className="trends-page" style={{ padding: 24 }}>
+        <div
+          className="trends-panel-card"
+          style={{
+            padding: 28,
+            borderRadius: 16,
+            border: '1px solid rgba(255,255,255,0.12)',
+            marginBottom: 20,
+          }}
+        >
+            <div className="trends-kicker">
+              <span />
+              30-DAY MARKET RADAR
+            </div>
+          <h2 style={{ fontSize: 22, fontWeight: 700, marginTop: 8 }}>
+            Analyse market trends (last 30 days) for {brand?.name || 'your brand'}
+          </h2>
+          <p style={{ opacity: 0.78, marginTop: 6, fontSize: 14 }}>
+            Analyse up to 30 Instagram posts from the last 30 days, filter unsafe posts, cluster topics, and compare this week's Trend Speed against prior weeks.
+          </p>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, marginTop: 18 }}>
+            {onRefreshTrends && (
+              <button
+                type="button"
+                onClick={onRefreshTrends}
+                disabled={refreshingTrends}
+                className="trends-hero-button"
+              >
+                {refreshingTrends ? 'Analysing last 30 days...' : 'Analyse Last 30 Days Trends'}
+                <ArrowRight size={15} />
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onGenerate}
+              disabled={generating}
+              className="trends-hero-button"
+              style={{ opacity: 0.88 }}
+            >
+              {generating ? 'Generating ideas...' : 'Generate AI Ideas'}
+              <ArrowRight size={15} />
+            </button>
+          </div>
+        </div>
+        <WindowedTrendsPanel brand={brand} />
+        <LearnedWeightsPanel brandName={brand?.name} />
+      </div>
+    )
+  }
 
   const topTags = Array.isArray(trends.top_hashtags)
     ? trends.top_hashtags
@@ -295,13 +350,14 @@ export default function TrendFeed({
 
   return (
     <div className="trends-page">
+      <WindowedTrendsPanel brand={brand} />
       {/* HERO */}
       <section className="trends-hero">
         <div className="trends-hero-copy">
-          <div className="trends-kicker">
-            <span />
-            LIVE MARKET RADAR
-          </div>
+            <div className="trends-kicker">
+              <span />
+              30-DAY MARKET RADAR
+            </div>
 
           <h1>
             Understand your market.
@@ -312,6 +368,30 @@ export default function TrendFeed({
             Instagram posts, hashtag signals and content opportunities
             observed around <strong>{brand?.name || 'your brand'}</strong>.
           </p>
+
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginTop: 14, alignItems: 'center' }}>
+            {onRefreshTrends && (
+              <button
+                type="button"
+                onClick={onRefreshTrends}
+                disabled={refreshingTrends}
+                className="trends-hero-button"
+              >
+                {refreshingTrends ? 'Analysing last 30 days...' : 'Refresh 30-Day Trends'}
+                <ArrowRight size={15} />
+              </button>
+            )}
+            <span style={{ fontSize: 12, opacity: 0.8 }}>
+              Sample: <strong>{trends.data_freshness?.sample_size ?? trends.total_posts ?? 0} posts</strong>
+              {' · '}Clustering: <strong>{trends.topic_method || 'hashtag_fallback'}</strong>
+              {trends.data_freshness?.last_refresh
+                ? ` · Refreshed: ${new Date(trends.data_freshness.last_refresh).toLocaleString()}`
+                : ''}
+              {typeof trends.policy_dropped_posts === 'number'
+                ? ` · Policy-filtered: ${trends.policy_dropped_posts}`
+                : ''}
+            </span>
+          </div>
         </div>
 
         <div className="trends-hero-aside">
@@ -325,8 +405,8 @@ export default function TrendFeed({
             </div>
 
             <div>
-              <small>DATA SOURCE</small>
-              <strong>Instagram signals</strong>
+              <small>DATA WINDOW</small>
+              <strong>Last 30 days (Instagram)</strong>
             </div>
 
             <div className="trends-live-dot" />
@@ -338,9 +418,9 @@ export default function TrendFeed({
       <section className="trends-metrics">
         <MetricCard
           icon={BarChart2}
-          label="Posts analysed"
+          label="Public posts analysed"
           value={trends.total_posts}
-          description="Relevant market activity"
+          description="Public Instagram hashtag posts in your niche (we never track your personal account)"
           accent="var(--accent)"
         />
 
@@ -420,6 +500,10 @@ export default function TrendFeed({
             )}
           </div>
         </div>
+
+        {/* OPPORTUNITY MAP & LEARNED WEIGHTS */}
+        <OpportunityMap opportunities={trends?.opportunities || []} />
+        <LearnedWeightsPanel brandName={brand?.name} brandId={brand?.brand_id} />
 
         {/* CONTENT OPPORTUNITY */}
         <div className="trends-dashboard-card trends-opportunity-card">

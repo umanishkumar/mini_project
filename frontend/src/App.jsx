@@ -1,11 +1,19 @@
-﻿import { useState } from 'react'
+﻿import { useEffect, useState } from 'react'
 import { api } from './api.js'
 
 import BrandSetup from './components/BrandSetup.jsx'
 import TrendFeed from './components/TrendFeed.jsx'
 import IdeaCards from './components/IdeaCards.jsx'
 import VideoStudio from './components/VideoStudio.jsx'
+import DirectScriptStudio from './components/DirectScriptStudio.jsx'
+import CreatorStudioPanel from './components/CreatorStudioPanel.jsx'
+import BrandOnboarding from './components/BrandOnboarding.jsx'
+import DataStatusPage from './components/DataStatusPage.jsx'
+import CompetitorsPage from './components/CompetitorsPage.jsx'
+import ModelPage from './components/ModelPage.jsx'
+import LoginScreen from './components/LoginScreen.jsx'
 import IntelligenceRadar from './components/IntelligenceRadar.jsx'
+import ContentPolicyModal from './components/ContentPolicyModal.jsx'
 
 import {
   LayoutDashboard,
@@ -13,10 +21,11 @@ import {
   TrendingUp,
   Lightbulb,
   Clapperboard,
-  Settings,
-  HelpCircle,
-  Bell,
-  Search,
+  Database,
+  FileText,
+  ShieldCheck,
+  LogOut,
+  Repeat,
   Check,
   Circle,
   Sparkles,
@@ -39,6 +48,10 @@ const NAV_ITEMS = [
   { id: 2, label: 'Trends', icon: TrendingUp },
   { id: 3, label: 'Ideas', icon: Lightbulb },
   { id: 4, label: 'Video Studio', icon: Clapperboard },
+  { id: 5, label: 'Script Studio', icon: FileText },
+  { id: 6, label: 'Data Status', icon: Database },
+  { id: 7, label: 'Competitors', icon: BarChart3 },
+  { id: 8, label: 'Models', icon: Sparkles },
 ]
 
 // ============================================================
@@ -69,7 +82,11 @@ function BrandMark() {
 // SIDEBAR
 // ============================================================
 
-function Sidebar({ step, onNavigate, brand }) {
+function Sidebar({ step, onNavigate, brand, session, onSwitchMode, onLogout, onOpenPolicy }) {
+  const navItems = session?.mode === 'script_only'
+    ? NAV_ITEMS.filter((item) => item.id === 5)
+    : NAV_ITEMS
+
   return (
     <aside className="dashboard-sidebar">
 
@@ -78,12 +95,12 @@ function Sidebar({ step, onNavigate, brand }) {
         <BrandMark />
 
         <div className="sidebar-section-label">
-          WORKSPACE
+          {session?.mode === 'script_only' ? 'SCRIPT-ONLY MODE' : 'WORKSPACE'}
         </div>
 
         <nav className="sidebar-nav">
 
-          {NAV_ITEMS.map((item) => {
+          {navItems.map((item) => {
 
             const Icon = item.icon
 
@@ -92,6 +109,10 @@ function Sidebar({ step, onNavigate, brand }) {
             const available =
               item.id === 0 ||
               item.id === 1 ||
+              item.id === 5 ||
+              item.id === 6 ||
+              item.id === 7 ||
+              item.id === 8 ||
               (item.id === 2 && brand) ||
               (item.id === 3 && brand) ||
               (item.id === 4 && brand)
@@ -135,17 +156,28 @@ function Sidebar({ step, onNavigate, brand }) {
         <button
           type="button"
           className="sidebar-nav-item"
+          onClick={onSwitchMode}
         >
-          <Settings size={17} strokeWidth={1.9} />
-          <span>Settings</span>
+          <Repeat size={17} strokeWidth={1.9} />
+          <span>{session?.mode === 'script_only' ? 'Switch to Full Suite' : 'Script-Only Mode'}</span>
         </button>
 
         <button
           type="button"
           className="sidebar-nav-item"
+          onClick={onOpenPolicy}
         >
-          <HelpCircle size={17} strokeWidth={1.9} />
-          <span>Help & Support</span>
+          <ShieldCheck size={17} strokeWidth={1.9} />
+          <span>Content Policy</span>
+        </button>
+
+        <button
+          type="button"
+          className="sidebar-nav-item"
+          onClick={onLogout}
+        >
+          <LogOut size={17} strokeWidth={1.9} />
+          <span>Switch Customer</span>
         </button>
 
         {brand && (
@@ -181,14 +213,16 @@ function Sidebar({ step, onNavigate, brand }) {
 // TOPBAR
 // ============================================================
 
-function Topbar({ step, brand }) {
+function Topbar({ step, brand, onOpenGuard }) {
 
   const titles = [
     'Marketing intelligence',
     'Brand workspace',
-    'Live Instagram trends',
+    '30-day market trends',
     'AI content concepts',
     'Video production guide',
+    'Direct Script Studio',
+    'Data & Freshness Status',
   ]
 
   return (
@@ -212,23 +246,24 @@ function Topbar({ step, brand }) {
 
         <button
           type="button"
-          className="topbar-icon-button"
-          aria-label="Search"
+          onClick={onOpenGuard}
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 6,
+            padding: '6px 12px',
+            borderRadius: 999,
+            border: '1px solid rgba(74, 222, 128, 0.35)',
+            background: 'rgba(74, 222, 128, 0.1)',
+            color: '#4ade80',
+            fontSize: 12,
+            fontWeight: 600,
+            cursor: 'pointer',
+          }}
         >
-          <Search size={18} />
+          <ShieldCheck size={14} />
+          <span>Guard Shield</span>
         </button>
-
-        <button
-          type="button"
-          className="topbar-icon-button"
-          aria-label="Notifications"
-        >
-          <Bell size={18} />
-
-          <span className="notification-dot" />
-        </button>
-
-        <div className="topbar-divider" />
 
         <div className="topbar-profile">
 
@@ -650,7 +685,7 @@ function Overview({
 
                 <p>
                   Tell BrandPulse about your brand to unlock
-                  live trends, AI concepts and video creation.
+                  last 30 days of trends, AI concepts and video creation.
                 </p>
               </div>
 
@@ -685,7 +720,7 @@ function Overview({
           </h2>
 
           <p>
-            BrandPulse connects live market signals with
+            BrandPulse connects 30-day market signals with
             your brand context to help you discover content
             opportunities before you create.
           </p>
@@ -761,7 +796,7 @@ function Overview({
               </strong>
 
               <span>
-                See live market signals
+                Analyse last 30 days trends
               </span>
             </div>
 
@@ -908,13 +943,117 @@ export default function App() {
   // 3 = Ideas
   // 4 = Video
 
-  const [step, setStep] = useState(0)
+  function readStored(key, fallback) {
+    try {
+      const raw = localStorage.getItem(key)
+      return raw ? JSON.parse(raw) : fallback
+    } catch {
+      return fallback
+    }
+  }
 
-  const [brand, setBrand] = useState(null)
+  const [session, setSession] = useState(() => readStored('brandpulse_session', null))
 
-  const [trends, setTrends] = useState(null)
+  const customerKey = (session?.username || session?.customerName)
+    ? (session.username || session.customerName).toLowerCase().replace(/[^a-z0-9]+/g, '_')
+    : 'default'
 
-  const [ideas, setIdeas] = useState([])
+  const [step, setStep] = useState(() => (session?.mode === 'script_only' ? 5 : 0))
+
+  const [brand, setBrand] = useState(() => readStored(`brandpulse_brand_${customerKey}`, null))
+
+  const [trends, setTrends] = useState(() => readStored(`brandpulse_trends_${customerKey}`, null))
+
+  const [ideas, setIdeas] = useState(() => readStored(`brandpulse_ideas_${customerKey}`, []))
+
+  useEffect(() => {
+    try {
+      if (session) localStorage.setItem('brandpulse_session', JSON.stringify(session))
+      else localStorage.removeItem('brandpulse_session')
+    } catch {}
+  }, [session])
+
+  useEffect(() => {
+    if (!session || session.mode === 'script_only' || session.isNewAccount) return
+    if (!brand) {
+      api.getBrand()
+        .then((saved) => {
+          if (
+            saved &&
+            saved.name &&
+            saved.name.trim().toLowerCase() === session.customerName.trim().toLowerCase()
+          ) {
+            setBrand(saved)
+          }
+        })
+        .catch(() => {})
+    }
+  }, [session])
+
+  useEffect(() => {
+    if (!session) return
+    try {
+      if (brand) localStorage.setItem(`brandpulse_brand_${customerKey}`, JSON.stringify(brand))
+    } catch {}
+  }, [brand, customerKey, session])
+
+  useEffect(() => {
+    if (!session) return
+    try {
+      if (trends) localStorage.setItem(`brandpulse_trends_${customerKey}`, JSON.stringify(trends))
+    } catch {}
+  }, [trends, customerKey, session])
+
+  useEffect(() => {
+    if (!session) return
+    try {
+      if (Array.isArray(ideas) && ideas.length > 0) {
+        localStorage.setItem(`brandpulse_ideas_${customerKey}`, JSON.stringify(ideas))
+      }
+    } catch {}
+  }, [ideas, customerKey, session])
+
+  function handleLogin({ customerName, username, brand_id, mode, isNewAccount }) {
+    const key = (username || customerName).toLowerCase().replace(/[^a-z0-9]+/g, '_')
+    setSession({ customerName, username, brand_id, mode, isNewAccount: Boolean(isNewAccount) })
+    if (isNewAccount) {
+      try {
+        localStorage.removeItem(`brandpulse_brand_${key}`)
+        localStorage.removeItem(`brandpulse_trends_${key}`)
+        localStorage.removeItem(`brandpulse_ideas_${key}`)
+      } catch {}
+      setBrand(null)
+      setTrends(null)
+      setIdeas([])
+      setSelectedIdea(null)
+      setVideoBlueprint(null)
+      setStep(mode === 'script_only' ? 5 : 1)
+    } else {
+      setBrand(readStored(`brandpulse_brand_${key}`, null))
+      setTrends(readStored(`brandpulse_trends_${key}`, null))
+      setIdeas(readStored(`brandpulse_ideas_${key}`, []))
+      setSelectedIdea(null)
+      setVideoBlueprint(null)
+      setStep(mode === 'script_only' ? 5 : 0)
+    }
+  }
+
+  function handleSwitchMode() {
+    if (!session) return
+    const nextMode = session.mode === 'script_only' ? 'full' : 'script_only'
+    setSession({ ...session, mode: nextMode })
+    setStep(nextMode === 'script_only' ? 5 : 0)
+  }
+
+  function handleLogout() {
+    setSession(null)
+    setBrand(null)
+    setTrends(null)
+    setIdeas([])
+    setSelectedIdea(null)
+    setVideoBlueprint(null)
+    setStep(0)
+  }
 
   const [jobId, setJobId] = useState(null)
 
@@ -937,6 +1076,8 @@ export default function App() {
   const [toast, setToast] =
     useState(null)
 
+  const [policyOpen, setPolicyOpen] = useState(false)
+
   // ==========================================================
   // TOAST
   // ==========================================================
@@ -954,6 +1095,20 @@ export default function App() {
     setTimeout(() => {
       setToast(null)
     }, 3500)
+  }
+
+  async function handleRefreshTrends() {
+    if (!brand || loadingTrends) return
+    setLoadingTrends(true)
+    try {
+      const res = await api.getTrends(brand)
+      setTrends(res)
+      showToast('30-day market trends updated.')
+    } catch (err) {
+      showToast(err.message || 'Could not fetch trends.', 'error')
+    } finally {
+      setLoadingTrends(false)
+    }
   }
 
   // ==========================================================
@@ -984,7 +1139,7 @@ export default function App() {
       setTrends(liveTrends)
 
       showToast(
-        'Brand saved. Pulling live market signals...'
+        'Brand saved. Analysing market trends from the last 30 days...'
       )
 
       setStep(2)
@@ -1057,10 +1212,15 @@ export default function App() {
 
     try {
 
+      const excludeTitles = (ideas || [])
+        .map((item) => item?.title)
+        .filter(Boolean)
+
       const result =
         await api.generateIdeas(
           brand,
-          trends
+          trends,
+          excludeTitles
         )
 
       setIdeas(
@@ -1205,10 +1365,22 @@ export default function App() {
     if (step === 1) {
 
       return (
-        <BrandSetup
-          brand={brand}
-          onComplete={handleBrandComplete}
-        />
+        <div>
+          <BrandOnboarding
+            brandId={brand?.brand_id || session?.brand_id}
+            defaultBrandName={brand?.name || session?.customerName || ''}
+            onConfirmed={(confirmedBrand) => {
+              handleBrandComplete(confirmedBrand)
+            }}
+          />
+          <BrandSetup
+            key={customerKey}
+            brand={brand}
+            onComplete={(cfg) =>
+              handleBrandComplete({ ...cfg, brand_id: brand?.brand_id || session?.brand_id })
+            }
+          />
+        </div>
       )
     }
 
@@ -1224,6 +1396,8 @@ export default function App() {
           trends={trends}
           onGenerate={handleGenerateIdeas}
           generating={loadingIdeas}
+          onRefreshTrends={handleRefreshTrends}
+          refreshingTrends={loadingTrends}
         />
       )
     }
@@ -1262,12 +1436,52 @@ export default function App() {
       )
     }
 
+    if (step === 5) {
+      return (
+        <div className="space-y-6">
+          <CreatorStudioPanel
+            brand={{
+              ...(brand || {}),
+              brand_id: brand?.brand_id || session?.brand_id || 'default_brand',
+              name: brand?.name || session?.customerName || '',
+            }}
+            opportunities={trendsData?.opportunities || []}
+          />
+          <DirectScriptStudio
+            key={customerKey}
+            defaultBrandName={brand?.name || session?.customerName || ''}
+          />
+        </div>
+      )
+    }
+
+    if (step === 6) {
+      return (
+        <DataStatusPage
+          brand={brand}
+          brandId={brand?.brand_id || session?.brand_id}
+        />
+      )
+    }
+
+    if (step === 7) {
+      return <CompetitorsPage brand={brand} />
+    }
+
+    if (step === 8) {
+      return <ModelPage brand={brand} />
+    }
+
     return null
   }
 
   // ==========================================================
   // RENDER
   // ==========================================================
+
+  if (!session) {
+    return <LoginScreen onLogin={handleLogin} />
+  }
 
   return (
     <div className="brandpulse-dashboard">
@@ -1277,14 +1491,21 @@ export default function App() {
         onNavigate={
           handleNavigate
         }
-        brand={brand}
+        brand={brand || (session ? { name: session.customerName } : null)}
+        session={session}
+        onSwitchMode={handleSwitchMode}
+        onLogout={handleLogout}
+        onOpenPolicy={() => setPolicyOpen(true)}
       />
+
+      <ContentPolicyModal open={policyOpen} onClose={() => setPolicyOpen(false)} />
 
       <div className="dashboard-main">
 
         <Topbar
           step={step}
-          brand={brand}
+          brand={brand || (session ? { name: session.customerName } : null)}
+          onOpenGuard={() => setPolicyOpen(true)}
         />
 
         <main className="dashboard-content">

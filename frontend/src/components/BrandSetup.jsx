@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import ContentPolicyModal from './ContentPolicyModal.jsx'
 
 import {
 
@@ -31,45 +32,31 @@ import {
 } from 'lucide-react'
 
 const TONES = [
-
-  'Bold & Edgy',
-
-  'Luxury & Refined',
-
-  'Playful & Fun',
-
-  'Educational',
-
-  'Sustainable & Conscious',
-
-  'Empowering',
-
-  'Minimalist & Clean',
-
-  'Youthful & Gen-Z',
-
+  'Bold',
+  'Playful',
+  'Professional',
+  'Gen-Z',
+  'Inclusive',
+  'Luxury',
+  'Minimal',
+  'Friendly',
 ]
 
 const INDUSTRIES = [
-
   'Beauty & Skincare',
-
   'Fashion & Apparel',
-
   'Food & Beverage',
-
   'Fitness & Wellness',
-
   'Tech & Gadgets',
-
   'Home & Lifestyle',
-
   'Travel & Hospitality',
-
   'Education',
-
+  'Healthcare & Pharma',
+  'Finance & Fintech',
+  'Sustainability & Eco',
+  'Entertainment & Media',
+  'Retail & E-commerce',
   'Other',
-
 ]
 
 function MetricCard({
@@ -244,6 +231,22 @@ function EditModal({
 
     useState('')
 
+  const [policyOpen, setPolicyOpen] = useState(false)
+
+  const selectedTones = (form.tone || '')
+    .split(',')
+    .map((t) => t.trim())
+    .filter(Boolean)
+
+  function toggleTone(tone) {
+    const exists = selectedTones.includes(tone)
+    if (exists) {
+      update('tone', selectedTones.filter((t) => t !== tone).join(', '))
+    } else if (selectedTones.length < 3) {
+      update('tone', [...selectedTones, tone].join(', '))
+    }
+  }
+
   function update(field, value) {
 
     setForm((prev) => ({
@@ -417,11 +420,13 @@ function EditModal({
 
             <div className="brand-edit-row">
 
-              <EditField label="Brand name">
+              <EditField label={`Brand name (${(form.name || '').length}/60)`}>
 
                 <input
 
                   className="brand-edit-input"
+
+                  maxLength={60}
 
                   value={form.name}
 
@@ -458,29 +463,40 @@ function EditModal({
                   </option>
                 ))}
               </select>
+                {(() => {
+                  const trained = ['Beauty & Skincare', 'Fashion & Apparel', 'Food & Beverage', 'Fitness & Wellness', 'Tech & Gadgets'].includes(form.industry)
+                  return (
+                    <div className="mt-1.5 flex items-center gap-2 text-xs">
+                      <span className={`inline-block rounded-full px-2.5 py-0.5 font-medium ${
+                        trained ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'
+                      }`}>
+                        {trained ? 'Trained ML Models Available' : 'Other — LLM Fallback (source="llm")'}
+                      </span>
+                    </div>
+                  )
+                })()}
               </EditField>
 
             </div>
 
-            <EditField label="Brand description">
+            <EditField label={`Brand description (${(form.description || '').length}/800, min 20)`}>
               <textarea
                 className="brand-edit-input brand-edit-textarea"
                 rows={4}
+                maxLength={800}
                 value={form.description || ''}
                 onChange={(e) => update('description', e.target.value)}
                 placeholder="Describe your actual product or service, what makes it different, the problem it solves, and what you want your marketing to achieve..."
               />
             </EditField>
 
-            <EditField label="Brand personality">
+            <EditField label={`Brand personality (${selectedTones.length}/3 max)`}>
 
               <div className="brand-edit-options">
 
                 {TONES.map((tone) => {
 
-                  const active =
-
-                    form.tone === tone
+                  const active = selectedTones.includes(tone)
 
                   return (
 
@@ -490,37 +506,15 @@ function EditModal({
 
                       key={tone}
 
-                      className={
+                      className={active ? 'active' : ''}
 
-                        active
-
-                          ? 'active'
-
-                          : ''
-
-                      }
-
-                      onClick={() =>
-
-                        update(
-
-                          'tone',
-
-                          tone
-
-                        )
-
-                      }
+                      onClick={() => toggleTone(tone)}
 
                     >
 
                       {tone}
 
-                      {active && (
-
-                        <Check size={11} />
-
-                      )}
+                      {active && <Check size={11} />}
 
                     </button>
 
@@ -532,13 +526,15 @@ function EditModal({
 
             </EditField>
 
-            <EditField label="Target audience">
+            <EditField label={`Target audience (${(form.audience || '').length}/200, min 5)`}>
 
               <textarea
 
                 className="brand-edit-input brand-edit-textarea"
 
                 rows={4}
+
+                maxLength={200}
 
                 value={form.audience}
 
@@ -796,9 +792,26 @@ function EditModal({
 
               <Sparkles size={12} />
 
-              Your inputs power BrandPulse AI
+              Your inputs power BrandPulse AI ·{' '}
+              <button
+                type="button"
+                onClick={() => setPolicyOpen(true)}
+                style={{
+                  background: 'transparent',
+                  border: 'none',
+                  color: 'inherit',
+                  textDecoration: 'underline',
+                  cursor: 'pointer',
+                  padding: 0,
+                  fontSize: 'inherit',
+                }}
+              >
+                Content policy
+              </button>
 
             </span>
+
+            <ContentPolicyModal open={policyOpen} onClose={() => setPolicyOpen(false)} />
 
             <button
 
@@ -1004,7 +1017,7 @@ export default function BrandSetup({
 
               <strong>
 
-                Live market signals
+                30-day market signals
 
               </strong>
 
@@ -1494,7 +1507,7 @@ export default function BrandSetup({
 
             <span>
 
-              Explore live market signals to start creating.
+              Explore the last 30 days of market signals to start creating.
 
             </span>
 

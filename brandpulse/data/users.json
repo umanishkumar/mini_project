@@ -1,0 +1,22 @@
+[
+  {
+    "username_key": "owner_one@example.com",
+    "email_or_username": "owner_one@example.com",
+    "brand_name": "Owner One Brand",
+    "brand_id": "brand_owner-one-brand_8a1b97d9",
+    "salt": "7103f326e0c0b743f2ce9c26d8a19ccb",
+    "password_hash": "574d3fe896e791f39b0210bf53c18e6429392636f2b5c6c5ba0189c6a18ce3df",
+    "updated_at": "2026-12-19T19:37:51.012238+00:00",
+    "created_at": "2026-12-19T19:37:51.012333+00:00"
+  },
+  {
+    "username_key": "owner_two@example.com",
+    "email_or_username": "owner_two@example.com",
+    "brand_name": "Owner Two Brand",
+    "brand_id": "brand_owner-two-brand_c7563000",
+    "salt": "ffebc3d2a186ff08c7a93574721531f2",
+    "password_hash": "e8ce334b4e794855bc9c2be108556600e69a9ae698742f5f10ceffbac15a59c6",
+    "updated_at": "2026-12-19T19:37:51.073611+00:00",
+    "created_at": "2026-12-19T19:37:51.074087+00:00"
+  }
+]

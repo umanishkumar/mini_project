@@ -1,0 +1,16 @@
+[
+  {
+    "timestamp": "2026-12-19T20:00:05.477751+00:00",
+    "idea_id": "idea-3",
+    "topic_id": "brand_dna",
+    "action": "reject",
+    "approved": 0,
+    "brand_id": "brand_testing_b8f0ded1",
+    "brand_name": "Samsung",
+    "momentum": 0.5172,
+    "fit": 0.0344,
+    "whitespace": 1.0,
+    "seeded": false,
+    "created_at": "2026-12-19T20:00:05.479343+00:00"
+  }
+]

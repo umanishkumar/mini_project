@@ -1,0 +1,332 @@
+[
+  {
+    "script_id": "scr_667e1d5d75c3",
+    "brand_id": "brand_edit_pref",
+    "mode": "direct",
+    "campaign": "Summer Launch",
+    "content_status": "approved",
+    "scheduled_date": null,
+    "template_from_id": null,
+    "status": "fallback",
+    "message": "LLM unavailable (GROQ_API_KEY not set); returned deterministic filming skeleton.",
+    "brief": {
+      "brand_id": "brand_edit_pref",
+      "mode": "direct",
+      "brand_dna": "not available",
+      "selected_opportunity": "not available",
+      "matching_trend": "not available",
+      "competitor_insights": "not available",
+      "audience_sentiment": "not available",
+      "preference_profile": {
+        "hard_constraints": {},
+        "soft_constraints": {}
+      },
+      "top_hook_types": "not available",
+      "style_examples": "not available",
+      "user_idea": "Create a quick reel showing our cold brew bottle.",
+      "target_duration_sec": 30,
+      "available_keys": [
+        "brand_dna",
+        "selected_opportunity",
+        "matching_trend",
+        "competitor_insights",
+        "audience_sentiment",
+        "preference_profile",
+        "top_hook_types",
+        "style_examples",
+        "user_idea",
+        "target_duration_sec"
+      ]
+    },
+    "script": {
+      "objective": "Educate and convert Target social media audience for BrandPulse Brand around Create a quick reel showing our cold brew bottle..",
+      "audience": "Target social media audience",
+      "hook_options": [
+        {
+          "hook_type": "question",
+          "text": "Still struggling with Create a quick reel showing our cold brew bottle.?",
+          "rationale": "Opens a relatable loop.",
+          "evidence": "brand_dna"
+        },
+        {
+          "hook_type": "bold_claim",
+          "text": "BrandPulse Brand simplifies Create a quick reel showing our cold brew bottle. in seconds.",
+          "rationale": "Direct value proposition.",
+          "evidence": "user_idea"
+        },
+        {
+          "hook_type": "how_to",
+          "text": "How to level up Create a quick reel showing our cold brew bottle. with BrandPulse Brand.",
+          "rationale": "Actionable framing.",
+          "evidence": "preference_profile"
+        }
+      ],
+      "script": "BrandPulse Brand helps with Create a quick reel showing our cold brew bottle. in a friendly, clear way. BrandPulse Brand helps with Create a quick reel showing our cold brew bottle. in a friendly, clear way. BrandPulse Brand helps with Create a quick reel showing our cold brew bottle. in a friendly, clear way. BrandPulse Brand helps with Create a quick reel showing our cold brew bottle. in a friendly, clear way.",
+      "scenes": [
+        {
+          "scene_number": 1,
+          "purpose": "Part 1: communicate BrandPulse Brand's Create a quick reel showing our cold brew bottle. clearly.",
+          "evidence": "brand_dna",
+          "shot_and_camera": "Medium vertical 9:16 handheld shot in natural daylight.",
+          "action_steps": [
+            "Frame BrandPulse Brand product clearly",
+            "Deliver line at steady pace"
+          ],
+          "voiceover": "BrandPulse Brand helps with Create a quick reel showing our cold brew bottle. in a friendly, clear way.",
+          "on_screen_text": "BrandPulse Brand — Step 1",
+          "b_roll": [
+            "Close-up texture or usage clip"
+          ],
+          "duration_sec": 8,
+          "preference_applied": "default"
+        },
+        {
+          "scene_number": 2,
+          "purpose": "Part 2: communicate BrandPulse Brand's Create a quick reel showing our cold brew bottle. clearly.",
+          "evidence": "user_idea",
+          "shot_and_camera": "Medium vertical 9:16 handheld shot in natural daylight.",
+          "action_steps": [
+            "Frame BrandPulse Brand product clearly",
+            "Deliver line at steady pace"
+          ],
+          "voiceover": "BrandPulse Brand helps with Create a quick reel showing our cold brew bottle. in a friendly, clear way.",
+          "on_screen_text": "BrandPulse Brand — Step 2",
+          "b_roll": [
+            "Close-up texture or usage clip"
+          ],
+          "duration_sec": 8,
+          "preference_applied": "default"
+        },
+        {
+          "scene_number": 3,
+          "purpose": "Part 3: communicate BrandPulse Brand's Create a quick reel showing our cold brew bottle. clearly.",
+          "evidence": "brand_dna",
+          "shot_and_camera": "Medium vertical 9:16 handheld shot in natural daylight.",
+          "action_steps": [
+            "Frame BrandPulse Brand product clearly",
+            "Deliver line at steady pace"
+          ],
+          "voiceover": "BrandPulse Brand helps with Create a quick reel showing our cold brew bottle. in a friendly, clear way.",
+          "on_screen_text": "BrandPulse Brand — Step 3",
+          "b_roll": [
+            "Close-up texture or usage clip"
+          ],
+          "duration_sec": 8,
+          "preference_applied": "default"
+        },
+        {
+          "scene_number": 4,
+          "purpose": "Part 4: communicate BrandPulse Brand's Create a quick reel showing our cold brew bottle. clearly.",
+          "evidence": "user_idea",
+          "shot_and_camera": "Medium vertical 9:16 handheld shot in natural daylight.",
+          "action_steps": [
+            "Frame BrandPulse Brand product clearly",
+            "Deliver line at steady pace"
+          ],
+          "voiceover": "BrandPulse Brand helps with Create a quick reel showing our cold brew bottle. in a friendly, clear way.",
+          "on_screen_text": "BrandPulse Brand — Step 4",
+          "b_roll": [
+            "Close-up texture or usage clip"
+          ],
+          "duration_sec": 6,
+          "preference_applied": "default"
+        }
+      ],
+      "cta": "Comment or tap the link to explore BrandPulse Brand today.",
+      "caption": "BrandPulse Brand: practical guide to Create a quick reel showing our cold brew bottle..",
+      "total_duration_sec": 30
+    },
+    "verification_report": {
+      "checks_run": [
+        "check1_deterministic"
+      ],
+      "check1": {
+        "passed": true,
+        "failures": [],
+        "details": {
+          "scene_count": 4,
+          "scene_duration_sum": 30.0,
+          "target_duration_sec": 30,
+          "max_similarity_to_refs": 0.0
+        }
+      },
+      "check2": {
+        "passed": false,
+        "available": false,
+        "failures": [
+          "LLM unavailable"
+        ]
+      },
+      "retries": 0,
+      "failures": []
+    },
+    "created_at": "2026-12-19T19:49:11.009492+00:00",
+    "updated_at": "2026-12-19T19:49:11.027929+00:00"
+  },
+  {
+    "script_id": "scr_99d47787c06c",
+    "brand_id": "brand_edit_pref",
+    "mode": "direct",
+    "campaign": "Summer Launch",
+    "content_status": "approved",
+    "scheduled_date": null,
+    "template_from_id": null,
+    "status": "fallback",
+    "message": "LLM unavailable (GROQ_API_KEY not set); returned deterministic filming skeleton.",
+    "brief": {
+      "brand_id": "brand_edit_pref",
+      "mode": "direct",
+      "brand_dna": "not available",
+      "selected_opportunity": "not available",
+      "matching_trend": "not available",
+      "competitor_insights": "not available",
+      "audience_sentiment": "not available",
+      "preference_profile": {
+        "hard_constraints": {
+          "tone": "Witty & Crisp"
+        },
+        "soft_constraints": {}
+      },
+      "top_hook_types": "not available",
+      "style_examples": "not available",
+      "user_idea": "Create a quick reel showing our cold brew bottle.",
+      "target_duration_sec": 30,
+      "available_keys": [
+        "brand_dna",
+        "selected_opportunity",
+        "matching_trend",
+        "competitor_insights",
+        "audience_sentiment",
+        "preference_profile",
+        "top_hook_types",
+        "style_examples",
+        "user_idea",
+        "target_duration_sec"
+      ]
+    },
+    "script": {
+      "objective": "Educate and convert Target social media audience for BrandPulse Brand around Create a quick reel showing our cold brew bottle..",
+      "audience": "Target social media audience",
+      "hook_options": [
+        {
+          "hook_type": "question",
+          "text": "Still struggling with Create a quick reel showing our cold brew bottle.?",
+          "rationale": "Opens a relatable loop.",
+          "evidence": "brand_dna"
+        },
+        {
+          "hook_type": "bold_claim",
+          "text": "BrandPulse Brand simplifies Create a quick reel showing our cold brew bottle. in seconds.",
+          "rationale": "Direct value proposition.",
+          "evidence": "user_idea"
+        },
+        {
+          "hook_type": "how_to",
+          "text": "How to level up Create a quick reel showing our cold brew bottle. with BrandPulse Brand.",
+          "rationale": "Actionable framing.",
+          "evidence": "preference_profile"
+        }
+      ],
+      "script": "BrandPulse Brand helps with Create a quick reel showing our cold brew bottle. in a friendly, clear way. BrandPulse Brand helps with Create a quick reel showing our cold brew bottle. in a friendly, clear way. BrandPulse Brand helps with Create a quick reel showing our cold brew bottle. in a friendly, clear way. BrandPulse Brand helps with Create a quick reel showing our cold brew bottle. in a friendly, clear way.",
+      "scenes": [
+        {
+          "scene_number": 1,
+          "purpose": "Part 1: communicate BrandPulse Brand's Create a quick reel showing our cold brew bottle. clearly.",
+          "evidence": "brand_dna",
+          "shot_and_camera": "Medium vertical 9:16 handheld shot in natural daylight.",
+          "action_steps": [
+            "Frame BrandPulse Brand product clearly",
+            "Deliver line at steady pace"
+          ],
+          "voiceover": "BrandPulse Brand helps with Create a quick reel showing our cold brew bottle. in a friendly, clear way.",
+          "on_screen_text": "BrandPulse Brand — Step 1",
+          "b_roll": [
+            "Close-up texture or usage clip"
+          ],
+          "duration_sec": 8,
+          "preference_applied": "{'tone': 'Witty & Crisp'}"
+        },
+        {
+          "scene_number": 2,
+          "purpose": "Part 2: communicate BrandPulse Brand's Create a quick reel showing our cold brew bottle. clearly.",
+          "evidence": "user_idea",
+          "shot_and_camera": "Medium vertical 9:16 handheld shot in natural daylight.",
+          "action_steps": [
+            "Frame BrandPulse Brand product clearly",
+            "Deliver line at steady pace"
+          ],
+          "voiceover": "BrandPulse Brand helps with Create a quick reel showing our cold brew bottle. in a friendly, clear way.",
+          "on_screen_text": "BrandPulse Brand — Step 2",
+          "b_roll": [
+            "Close-up texture or usage clip"
+          ],
+          "duration_sec": 8,
+          "preference_applied": "{'tone': 'Witty & Crisp'}"
+        },
+        {
+          "scene_number": 3,
+          "purpose": "Part 3: communicate BrandPulse Brand's Create a quick reel showing our cold brew bottle. clearly.",
+          "evidence": "brand_dna",
+          "shot_and_camera": "Medium vertical 9:16 handheld shot in natural daylight.",
+          "action_steps": [
+            "Frame BrandPulse Brand product clearly",
+            "Deliver line at steady pace"
+          ],
+          "voiceover": "BrandPulse Brand helps with Create a quick reel showing our cold brew bottle. in a friendly, clear way.",
+          "on_screen_text": "BrandPulse Brand — Step 3",
+          "b_roll": [
+            "Close-up texture or usage clip"
+          ],
+          "duration_sec": 8,
+          "preference_applied": "{'tone': 'Witty & Crisp'}"
+        },
+        {
+          "scene_number": 4,
+          "purpose": "Part 4: communicate BrandPulse Brand's Create a quick reel showing our cold brew bottle. clearly.",
+          "evidence": "user_idea",
+          "shot_and_camera": "Medium vertical 9:16 handheld shot in natural daylight.",
+          "action_steps": [
+            "Frame BrandPulse Brand product clearly",
+            "Deliver line at steady pace"
+          ],
+          "voiceover": "BrandPulse Brand helps with Create a quick reel showing our cold brew bottle. in a friendly, clear way.",
+          "on_screen_text": "BrandPulse Brand — Step 4",
+          "b_roll": [
+            "Close-up texture or usage clip"
+          ],
+          "duration_sec": 6,
+          "preference_applied": "{'tone': 'Witty & Crisp'}"
+        }
+      ],
+      "cta": "Comment or tap the link to explore BrandPulse Brand today.",
+      "caption": "BrandPulse Brand: practical guide to Create a quick reel showing our cold brew bottle..",
+      "total_duration_sec": 30
+    },
+    "verification_report": {
+      "checks_run": [
+        "check1_deterministic"
+      ],
+      "check1": {
+        "passed": true,
+        "failures": [],
+        "details": {
+          "scene_count": 4,
+          "scene_duration_sum": 30.0,
+          "target_duration_sec": 30,
+          "max_similarity_to_refs": 0.0
+        }
+      },
+      "check2": {
+        "passed": false,
+        "available": false,
+        "failures": [
+          "LLM unavailable"
+        ]
+      },
+      "retries": 0,
+      "failures": []
+    },
+    "created_at": "2026-12-19T19:50:59.297142+00:00",
+    "updated_at": "2026-12-19T19:50:59.322827+00:00"
+  }
+]
