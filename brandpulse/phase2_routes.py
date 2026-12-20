@@ -38,7 +38,7 @@ from ml.classifiers import (
 )
 from ml.evaluation import evaluate_offline_replay
 from ml.hooks import analyze_hook_performance
-from ml.monitoring import compute_daily_drift, get_review_queue, resolve_review_item
+from ml.monitoring import LabelRejected, compute_daily_drift, get_review_queue, resolve_review_item
 from ml.preferences import (
     get_preferences,
     record_preference_signal,
@@ -447,14 +447,17 @@ class ReviewResolveRequest(BaseModel):
 
 @router.post("/api/models/review-queue/{item_id}")
 def api_resolve_review_item(item_id: str, payload: ReviewResolveRequest):
-    resolved = resolve_review_item(
-        item_id=item_id,
-        verified_label=payload.verified_label,
-        annotator_id=payload.annotator_id,
-    )
+    try:
+        resolved = resolve_review_item(
+            item_id=item_id,
+            verified_label=payload.verified_label,
+            annotator_id=payload.annotator_id,
+        )
+    except LabelRejected as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
     if not resolved:
         raise HTTPException(status_code=404, detail="Review item not found")
-    return {"status": "verified", "item": resolved}
+    return {"status": resolved.get("status", "verified"), "item": resolved}
 
 
 @router.get("/api/models/drift")

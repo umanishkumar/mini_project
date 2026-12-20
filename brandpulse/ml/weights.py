@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import threading
 from datetime import datetime, timezone
 from pathlib import Path
@@ -16,8 +17,20 @@ from .mlflow_utils import log_mlflow_run
 
 logger = logging.getLogger("brandpulse.ml.weights")
 
-DATA_DIR = Path(__file__).parent / "data"
+DATA_DIR = (
+    Path(os.environ["BRANDPULSE_DATA_DIR"])
+    if os.environ.get("BRANDPULSE_DATA_DIR")
+    else Path(__file__).parent / "data"
+)
 FEEDBACK_FILE = DATA_DIR / "feedback.jsonl"
+
+
+def _resolve_feedback_file(feedback_file: Optional[Path]) -> Path:
+    if feedback_file is not None and feedback_file != FEEDBACK_FILE:
+        return feedback_file
+    if os.environ.get("BRANDPULSE_DATA_DIR"):
+        return Path(os.environ["BRANDPULSE_DATA_DIR"]) / "feedback.jsonl"
+    return FEEDBACK_FILE
 DEFAULT_WEIGHTS = [0.4, 0.3, 0.3]
 WEIGHT_NAMES = ["momentum", "fit", "whitespace"]
 _LOCK = threading.Lock()
@@ -51,11 +64,12 @@ def record_feedback(
         "whitespace": float(np.clip(whitespace, 0.0, 1.0)),
         "seeded": bool(seeded),
     }
-    feedback_file.parent.mkdir(parents=True, exist_ok=True)
+    target_file = _resolve_feedback_file(feedback_file)
+    target_file.parent.mkdir(parents=True, exist_ok=True)
     with _LOCK:
-        with feedback_file.open("a", encoding="utf-8") as f:
+        with target_file.open("a", encoding="utf-8") as f:
             f.write(json.dumps(event) + "\n")
-    if feedback_file == FEEDBACK_FILE:
+    if target_file == _resolve_feedback_file(FEEDBACK_FILE):
         try:
             from storage.store import store
 
@@ -71,13 +85,14 @@ def load_feedback(
     feedback_file: Path = FEEDBACK_FILE,
 ) -> list[dict[str, Any]]:
     """Load feedback events filtered by brand_id or brand_name (case-insensitive)."""
-    if not feedback_file.exists():
+    target_file = _resolve_feedback_file(feedback_file)
+    if not target_file.exists():
         return []
     events: list[dict[str, Any]] = []
     target_name = (brand_name or "").strip().lower()
     target_id = (brand_id or "").strip().lower()
     with _LOCK:
-        lines = feedback_file.read_text(encoding="utf-8").splitlines()
+        lines = target_file.read_text(encoding="utf-8").splitlines()
     for line in lines:
         if not line.strip():
             continue

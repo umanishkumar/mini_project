@@ -30,7 +30,10 @@ COLLECTIONS: tuple[str, ...] = (
     "scripts",
 )
 
-DEFAULT_DATA_DIR = Path(__file__).resolve().parent.parent / "data"
+DEFAULT_DATA_DIR = Path(
+    os.environ.get("BRANDPULSE_DATA_DIR")
+    or (Path(__file__).resolve().parent.parent / "data")
+)
 
 
 class BrandPulseStore:
@@ -38,11 +41,14 @@ class BrandPulseStore:
 
     def __init__(
         self,
-        data_dir: Path = DEFAULT_DATA_DIR,
+        data_dir: Optional[Path] = None,
         mongodb_uri: Optional[str] = None,
         db_name: Optional[str] = None,
     ) -> None:
-        self.data_dir = Path(data_dir)
+        self._explicit_data_dir = Path(data_dir) if data_dir is not None else None
+        self.data_dir = self._explicit_data_dir or Path(
+            os.environ.get("BRANDPULSE_DATA_DIR") or DEFAULT_DATA_DIR
+        )
         self.mongodb_uri = (
             mongodb_uri
             if mongodb_uri is not None
@@ -79,7 +85,13 @@ class BrandPulseStore:
     def _json_path(self, collection: str) -> Path:
         if collection not in COLLECTIONS:
             raise ValueError(f"Unknown collection '{collection}'.")
-        return self.data_dir / f"{collection}.json"
+        base_dir = self._explicit_data_dir or (
+            Path(os.environ["BRANDPULSE_DATA_DIR"])
+            if os.environ.get("BRANDPULSE_DATA_DIR")
+            else self.data_dir
+        )
+        base_dir.mkdir(parents=True, exist_ok=True)
+        return base_dir / f"{collection}.json"
 
     def _read_json(self, collection: str) -> list[dict[str, Any]]:
         path = self._json_path(collection)

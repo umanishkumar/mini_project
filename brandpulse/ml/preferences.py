@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import threading
 from datetime import datetime, timezone
 from pathlib import Path
@@ -20,7 +21,19 @@ VALID_SIGNALS: tuple[str, ...] = (
 )
 PROMOTE_THRESHOLD = 3
 
-PREFERENCES_FILE = Path(__file__).parent / "data" / "preferences.json"
+PREFERENCES_FILE = (
+    Path(os.environ["BRANDPULSE_DATA_DIR"]) / "preferences.json"
+    if os.environ.get("BRANDPULSE_DATA_DIR")
+    else Path(__file__).parent / "data" / "preferences.json"
+)
+
+
+def _resolve_pref_file(pref_file: Optional[Path]) -> Path:
+    if pref_file is not None and pref_file != PREFERENCES_FILE:
+        return pref_file
+    if os.environ.get("BRANDPULSE_DATA_DIR"):
+        return Path(os.environ["BRANDPULSE_DATA_DIR"]) / "preferences.json"
+    return PREFERENCES_FILE
 _LOCK = threading.Lock()
 
 
@@ -43,17 +56,19 @@ def default_preference_profile(brand_id: str) -> dict[str, Any]:
 
 
 def _load_all(pref_file: Path = PREFERENCES_FILE) -> dict[str, dict[str, Any]]:
-    if not pref_file.exists():
+    path = _resolve_pref_file(pref_file)
+    if not path.exists():
         return {}
     try:
-        return json.loads(pref_file.read_text(encoding="utf-8")) or {}
+        return json.loads(path.read_text(encoding="utf-8")) or {}
     except Exception:
         return {}
 
 
 def _save_all(data: dict[str, dict[str, Any]], pref_file: Path = PREFERENCES_FILE) -> None:
-    pref_file.parent.mkdir(parents=True, exist_ok=True)
-    pref_file.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
+    path = _resolve_pref_file(pref_file)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
 
 
 def get_preferences(brand_id: str, pref_file: Path = PREFERENCES_FILE) -> dict[str, Any]:

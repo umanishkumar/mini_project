@@ -19,7 +19,17 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from storage.store import store
 
-USERS_FILE = Path(__file__).parent / "users.json"
+USERS_FILE = (
+    Path(os.environ["BRANDPULSE_DATA_DIR"]) / "users.json"
+    if os.environ.get("BRANDPULSE_DATA_DIR")
+    else Path(__file__).parent / "users.json"
+)
+
+
+def _users_file() -> Path:
+    if os.environ.get("BRANDPULSE_DATA_DIR"):
+        return Path(os.environ["BRANDPULSE_DATA_DIR"]) / "auth_users.json"
+    return USERS_FILE
 _LOCK = threading.Lock()
 _DEFAULT_JWT_SECRET = "brandpulse-dev-jwt-secret-change-in-prod"
 _TOKEN_TTL_SECONDS = 60 * 60 * 24 * 7  # 7 days
@@ -146,18 +156,21 @@ def _hash_password(password: str, salt: Optional[str] = None) -> tuple[str, str]
 
 
 def _load_users() -> dict:
-    if not USERS_FILE.exists():
+    path = _users_file()
+    if not path.exists():
         return {}
     try:
         with _LOCK:
-            return json.loads(USERS_FILE.read_text(encoding="utf-8"))
+            return json.loads(path.read_text(encoding="utf-8"))
     except Exception:
         return {}
 
 
 def _save_users(users: dict) -> None:
+    path = _users_file()
+    path.parent.mkdir(parents=True, exist_ok=True)
     with _LOCK:
-        USERS_FILE.write_text(json.dumps(users, indent=2), encoding="utf-8")
+        path.write_text(json.dumps(users, indent=2), encoding="utf-8")
 
 
 def signup_user(payload: SignupRequest) -> dict:

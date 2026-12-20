@@ -72,7 +72,13 @@ def test_retrain_caps_llm_pseudo_labels_at_20_percent(tmp_path, monkeypatch):
     artifact_file = tmp_path / "sentiment.joblib"
 
     verified_rows = [
-        {"task": "sentiment", "text": f"love this product {i}", "label": "positive"}
+        {
+            "task": "sentiment",
+            "text": f"love this product {i}",
+            "label": "positive",
+            "annotator_id": "ann_1",
+            "verified_at": "2026-12-20T00:00:00+00:00",
+        }
         for i in range(10)
     ]
     verified_file.write_text("\n".join(json.dumps(r) for r in verified_rows) + "\n", encoding="utf-8")

@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import os
 import threading
 from datetime import datetime, timezone
 from pathlib import Path
@@ -12,7 +13,17 @@ from typing import Optional
 
 logger = logging.getLogger("brandpulse.guardrails.audit")
 
-AUDIT_FILE = Path(__file__).parent / "audit.jsonl"
+AUDIT_FILE = (
+    Path(os.environ["BRANDPULSE_DATA_DIR"]) / "audit.jsonl"
+    if os.environ.get("BRANDPULSE_DATA_DIR")
+    else Path(__file__).parent / "audit.jsonl"
+)
+
+
+def _audit_file() -> Path:
+    if os.environ.get("BRANDPULSE_DATA_DIR"):
+        return Path(os.environ["BRANDPULSE_DATA_DIR"]) / "audit.jsonl"
+    return AUDIT_FILE
 _LOCK = threading.Lock()
 
 
@@ -38,9 +49,10 @@ def log_rejection(
         "endpoint": endpoint,
     }
     try:
-        AUDIT_FILE.parent.mkdir(parents=True, exist_ok=True)
+        audit_path = _audit_file()
+        audit_path.parent.mkdir(parents=True, exist_ok=True)
         with _LOCK:
-            with AUDIT_FILE.open("a", encoding="utf-8") as f:
+            with audit_path.open("a", encoding="utf-8") as f:
                 f.write(json.dumps(record) + "\n")
     except Exception as exc:
         logger.warning("Failed to write guardrail audit log: %s", exc)

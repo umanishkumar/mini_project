@@ -60,6 +60,7 @@ def test_monitoring_review_queue_and_drift_alert(tmp_path):
         model_version="1.0.0",
         predictions_path=pred_log,
         review_queue_path=q_log,
+        second_review_rate=0.0,
     )
     log_prediction(
         task="sentiment",

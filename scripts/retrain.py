@@ -17,7 +17,16 @@ sys.path.insert(0, str(ROOT / "brandpulse"))
 from ml.classifiers import SENTIMENT_MODEL_PATH, _build_text_pipeline  # noqa: E402
 from ml.datasets import SENTIMENT_CLASSES, build_sentiment_dataset  # noqa: E402
 from ml.mlflow_utils import log_mlflow_run  # noqa: E402
-from ml.monitoring import PREDICTIONS_LOG, VERIFIED_NEW_LOG, compute_daily_drift  # noqa: E402
+from ml.monitoring import (  # noqa: E402
+    PREDICTIONS_LOG,
+    REVIEW_QUEUE_LOG,
+    VERIFIED_NEW_LOG,
+    _predictions_path,
+    _verified_new_path,
+    allowed_labels,
+    compute_daily_drift,
+    label_agreement,
+)
 
 
 def should_promote(
@@ -55,19 +64,56 @@ def _eval_pipeline(pipe, texts: list[str], labels: list[str], class_order: tuple
     return {"macro_f1": round(macro, 4), "per_class": per_cls}
 
 
+def load_verified_rows(task: str, path: Path | None = None) -> list[dict[str, Any]]:
+    """Load validated verified rows for a task, skipping malformed or incomplete entries."""
+    classes = allowed_labels(task)
+    if classes is None:
+        return []
+    target = path if path is not None else _verified_new_path(VERIFIED_NEW_LOG)
+    if not target.exists():
+        return []
+    rows: list[dict[str, Any]] = []
+    for line in target.read_text(encoding="utf-8").splitlines():
+        if not line.strip():
+            continue
+        try:
+            r = json.loads(line)
+        except Exception:
+            continue
+        if (r.get("task") or "").strip().lower() != task.strip().lower():
+            continue
+        lbl = (r.get("label") or "").strip().lower()
+        if lbl not in classes:
+            continue
+        if not str(r.get("annotator_id") or "").strip():
+            continue
+        if not str(r.get("verified_at") or "").strip():
+            continue
+        if not str(r.get("text") or "").strip():
+            continue
+        r = dict(r)
+        r["label"] = lbl
+        rows.append(r)
+    return rows
+
+
 def run_retrain(
     task: str = "sentiment",
     min_verified: int = 200,
     force: bool = False,
     log_mlflow: bool = True,
 ) -> dict[str, Any]:
-    verified_rows: list[dict[str, Any]] = []
-    if VERIFIED_NEW_LOG.exists():
-        for line in VERIFIED_NEW_LOG.read_text(encoding="utf-8").splitlines():
-            if line.strip():
-                r = json.loads(line)
-                if r.get("task") == task:
-                    verified_rows.append(r)
+    v_path = VERIFIED_NEW_LOG if VERIFIED_NEW_LOG != Path(__file__).resolve().parent.parent / "data" / "labels" / "verified_new.jsonl" else _verified_new_path(VERIFIED_NEW_LOG)
+    verified_rows = load_verified_rows(task, path=v_path)
+
+    agreement = label_agreement(review_queue_path=REVIEW_QUEUE_LOG)
+    task_agr = agreement.get(task.strip().lower())
+    if task_agr and task_agr.get("pairs", 0) > 0 and float(task_agr.get("kappa", 1.0)) < 0.7:
+        return {
+            "status": "refused",
+            "reason": f"Inter-annotator agreement kappa={task_agr['kappa']} < 0.70 for task '{task}'.",
+            "label_agreement": agreement,
+        }
 
     drift = compute_daily_drift(log_mlflow=False)
     triggered = force or (len(verified_rows) >= min_verified) or bool(drift.get("drift_alert"))
@@ -80,9 +126,10 @@ def run_retrain(
 
     # Gather high-confidence LLM pseudo-labels (>= 0.8), capped at 20% of verified_new and flagged
     llm_pseudo: list[dict[str, Any]] = []
-    if PREDICTIONS_LOG.exists() and verified_rows:
+    p_path = PREDICTIONS_LOG if PREDICTIONS_LOG != Path(__file__).resolve().parent.parent / "data" / "monitoring" / "predictions.jsonl" else _predictions_path(PREDICTIONS_LOG)
+    if p_path.exists() and verified_rows:
         cap = max(0, len(verified_rows) // 5)
-        for line in PREDICTIONS_LOG.read_text(encoding="utf-8").splitlines():
+        for line in p_path.read_text(encoding="utf-8").splitlines():
             if not line.strip():
                 continue
             p = json.loads(line)
