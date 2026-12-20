@@ -37,19 +37,79 @@ def _resolve_pref_file(pref_file: Optional[Path]) -> Path:
 _LOCK = threading.Lock()
 
 
-def default_preference_profile(brand_id: str) -> dict[str, Any]:
+DOMAIN_PREFERENCE_DEFAULTS: dict[str, dict[str, Any]] = {
+    "tech_gadgets": {
+        "tone": "informative",
+        "length": "45s",
+        "humour": "light",
+        "hook_style": "question",
+        "formats": ["comparison", "unboxing", "demonstration"],
+    },
+    "beauty_skincare": {
+        "tone": "warm",
+        "length": "30s",
+        "humour": "subtle",
+        "hook_style": "how_to",
+        "formats": ["tutorial", "demonstration", "talking_head_review"],
+    },
+    "fashion_apparel": {
+        "tone": "aspirational",
+        "length": "30s",
+        "humour": "playful",
+        "hook_style": "challenge_pov",
+        "formats": ["vlog_storytelling", "comparison", "unboxing"],
+    },
+    "food_beverage": {
+        "tone": "energetic",
+        "length": "30s",
+        "humour": "light",
+        "hook_style": "curiosity_teaser",
+        "formats": ["tutorial", "reaction", "demonstration"],
+    },
+    "fitness_wellness": {
+        "tone": "motivating",
+        "length": "45s",
+        "humour": "minimal",
+        "hook_style": "bold_claim",
+        "formats": ["tutorial", "talking_head_review", "vlog_storytelling"],
+    },
+}
+
+
+def _lookup_brand_domain(brand_id: str) -> Optional[str]:
+    try:
+        from domains import resolve_domain_key
+        from storage.store import store
+
+        prof = store.find_one("brand_profiles", {"brand_id": brand_id})
+        if prof and (prof.get("industry") or prof.get("domain")):
+            dom = resolve_domain_key(prof.get("industry") or prof.get("domain"))
+            if dom != "other":
+                return dom
+    except Exception:
+        pass
+    return None
+
+
+def default_preference_profile(brand_id: str, domain: Optional[str] = None) -> dict[str, Any]:
+    dom_key = domain or _lookup_brand_domain(brand_id)
+    defaults = DOMAIN_PREFERENCE_DEFAULTS.get(dom_key or "", {})
+    prefs: dict[str, Any] = {}
+    for dim in PREF_DIMENSIONS:
+        has_default = dim in defaults
+        val = list(defaults[dim]) if (has_default and isinstance(defaults[dim], list)) else (defaults.get(dim) if has_default else ([] if dim in ("formats", "topics") else ""))
+        prefs[dim] = {
+            "value": val,
+            "status": "temporary",
+            "source": "domain_default" if has_default else "empty",
+            "signal_count": 0,
+            "last_signal": None,
+            "counts": {},
+        }
     return {
         "brand_id": brand_id,
-        "preferences": {
-            dim: {
-                "value": [] if dim in ("formats", "topics") else "",
-                "status": "temporary",
-                "signal_count": 0,
-                "last_signal": None,
-                "counts": {},
-            }
-            for dim in PREF_DIMENSIONS
-        },
+        "domain": dom_key,
+        "preferences": prefs,
         "signal_log": [],
         "updated_at": datetime.now(timezone.utc).isoformat(),
     }
@@ -71,11 +131,11 @@ def _save_all(data: dict[str, dict[str, Any]], pref_file: Path = PREFERENCES_FIL
     path.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
 
 
-def get_preferences(brand_id: str, pref_file: Path = PREFERENCES_FILE) -> dict[str, Any]:
+def get_preferences(brand_id: str, pref_file: Path = PREFERENCES_FILE, domain: Optional[str] = None) -> dict[str, Any]:
     with _LOCK:
         all_prefs = _load_all(pref_file)
         if brand_id not in all_prefs:
-            return default_preference_profile(brand_id)
+            return default_preference_profile(brand_id, domain=domain)
         return all_prefs[brand_id]
 
 
@@ -123,6 +183,7 @@ def record_preference_signal(
             slot["counts"] = counts
             slot["signal_count"] = int(slot.get("signal_count", 0)) + 1
             slot["last_signal"] = sig
+            slot["source"] = "user_signal"
 
             if dim in ("formats", "topics"):
                 ranked = [k for k, cnt in sorted(counts.items(), key=lambda kv: kv[1], reverse=True) if cnt > 0]

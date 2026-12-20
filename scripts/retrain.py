@@ -1,21 +1,39 @@
-"""Phase 4E: Model-update loop (weekly/triggered retrain + challenger vs champion promotion gate)."""
+"""Phase 4E: Model-update loop (weekly/triggered retrain + real-gold champion vs challenger promotion gate)."""
 
 from __future__ import annotations
 
 import argparse
+import csv
 import json
+import os
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, Optional
 
 import joblib
+import sklearn
 from sklearn.metrics import f1_score
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "brandpulse"))
 
-from ml.classifiers import SENTIMENT_MODEL_PATH, _build_text_pipeline  # noqa: E402
-from ml.datasets import SENTIMENT_CLASSES, build_sentiment_dataset  # noqa: E402
+from ml.classifiers import (  # noqa: E402
+    CATEGORY_MODEL_PATH,
+    FORMAT_MODEL_PATH,
+    HOOK_MODEL_PATH,
+    SENTIMENT_MODEL_PATH,
+    _build_text_pipeline,
+    classifier_registry,
+)
+from ml.datasets import (  # noqa: E402
+    CATEGORY_CLASSES,
+    FORMAT_CLASSES,
+    SENTIMENT_CLASSES,
+    build_post_datasets,
+    build_sentiment_dataset,
+)
+from ml.hooks import HOOK_CLASSES, build_hook_datasets  # noqa: E402
 from ml.mlflow_utils import log_mlflow_run  # noqa: E402
 from ml.monitoring import (  # noqa: E402
     PREDICTIONS_LOG,
@@ -27,6 +45,99 @@ from ml.monitoring import (  # noqa: E402
     compute_daily_drift,
     label_agreement,
 )
+
+TASK_CONFIG: dict[str, dict[str, Any]] = {
+    "sentiment": {
+        "artifact": SENTIMENT_MODEL_PATH,
+        "classes": SENTIMENT_CLASSES,
+        "real_gold": ROOT / "data" / "gold" / "real_comments.csv",
+    },
+    "category": {
+        "artifact": CATEGORY_MODEL_PATH,
+        "classes": CATEGORY_CLASSES,
+        "real_gold": ROOT / "data" / "gold" / "real_posts.csv",
+    },
+    "format": {
+        "artifact": FORMAT_MODEL_PATH,
+        "classes": FORMAT_CLASSES,
+        "real_gold": ROOT / "data" / "gold" / "real_posts.csv",
+    },
+    "hook": {
+        "artifact": HOOK_MODEL_PATH,
+        "classes": HOOK_CLASSES,
+        "real_gold": ROOT / "data" / "gold" / "real_hooks.csv",
+    },
+}
+
+
+def _promotion_log_path() -> Path:
+    env_dir = os.environ.get("BRANDPULSE_DATA_DIR", "").strip()
+    if env_dir:
+        return Path(env_dir) / "labels" / "promotion_history.jsonl"
+    return ROOT / "data" / "labels" / "promotion_history.jsonl"
+
+
+def load_verified_rows(task: str, path: Path | None = None) -> list[dict[str, Any]]:
+    """Load validated verified rows for a task, skipping malformed or incomplete entries."""
+    classes = allowed_labels(task)
+    if classes is None:
+        return []
+    target = path if path is not None else _verified_new_path(VERIFIED_NEW_LOG)
+    if not target.exists():
+        return []
+    rows: list[dict[str, Any]] = []
+    for line in target.read_text(encoding="utf-8").splitlines():
+        if not line.strip():
+            continue
+        try:
+            r = json.loads(line)
+        except Exception:
+            continue
+        if (r.get("task") or "").strip().lower() != task.strip().lower():
+            continue
+        lbl = (r.get("label") or "").strip().lower()
+        if lbl not in classes:
+            continue
+        if not str(r.get("annotator_id") or "").strip():
+            continue
+        if not str(r.get("verified_at") or "").strip():
+            continue
+        if not str(r.get("text") or "").strip():
+            continue
+        r = dict(r)
+        r["label"] = lbl
+        rows.append(r)
+    return rows
+
+
+def _load_real_gold(task: str, real_gold_path: Optional[Path] = None) -> tuple[list[str], list[str]]:
+    path = real_gold_path or TASK_CONFIG[task]["real_gold"]
+    classes = set(TASK_CONFIG[task]["classes"])
+    if not path.exists():
+        return [], []
+    xs: list[str] = []
+    ys: list[str] = []
+    with path.open("r", encoding="utf-8", newline="") as f:
+        for row in csv.DictReader(f):
+            txt = (row.get("text") or row.get("caption") or row.get("hook") or "").strip()
+            lbl = (row.get("label") or row.get(task) or "").strip().lower()
+            if txt and lbl in classes:
+                xs.append(txt)
+                ys.append(lbl)
+    return xs, ys
+
+
+def _build_base_train(task: str) -> tuple[list[str], list[str]]:
+    if task == "sentiment":
+        train_base, _ = build_sentiment_dataset()
+        return [r["text"] for r in train_base], [r["label"] for r in train_base]
+    if task in ("category", "format"):
+        train_base, _ = build_post_datasets()
+        return [r["text"] for r in train_base], [r[task] for r in train_base]
+    if task == "hook":
+        train_base, _ = build_hook_datasets()
+        return [r["text"] for r in train_base], [r["label"] for r in train_base]
+    raise ValueError(f"Unsupported task '{task}'")
 
 
 def should_promote(
@@ -64,53 +175,32 @@ def _eval_pipeline(pipe, texts: list[str], labels: list[str], class_order: tuple
     return {"macro_f1": round(macro, 4), "per_class": per_cls}
 
 
-def load_verified_rows(task: str, path: Path | None = None) -> list[dict[str, Any]]:
-    """Load validated verified rows for a task, skipping malformed or incomplete entries."""
-    classes = allowed_labels(task)
-    if classes is None:
-        return []
-    target = path if path is not None else _verified_new_path(VERIFIED_NEW_LOG)
-    if not target.exists():
-        return []
-    rows: list[dict[str, Any]] = []
-    for line in target.read_text(encoding="utf-8").splitlines():
-        if not line.strip():
-            continue
-        try:
-            r = json.loads(line)
-        except Exception:
-            continue
-        if (r.get("task") or "").strip().lower() != task.strip().lower():
-            continue
-        lbl = (r.get("label") or "").strip().lower()
-        if lbl not in classes:
-            continue
-        if not str(r.get("annotator_id") or "").strip():
-            continue
-        if not str(r.get("verified_at") or "").strip():
-            continue
-        if not str(r.get("text") or "").strip():
-            continue
-        r = dict(r)
-        r["label"] = lbl
-        rows.append(r)
-    return rows
-
-
 def run_retrain(
     task: str = "sentiment",
     min_verified: int = 200,
     force: bool = False,
     log_mlflow: bool = True,
+    artifact_path: Optional[Path] = None,
+    real_gold_path: Optional[Path] = None,
+    min_real_gold: int = 100,
 ) -> dict[str, Any]:
-    v_path = VERIFIED_NEW_LOG if VERIFIED_NEW_LOG != Path(__file__).resolve().parent.parent / "data" / "labels" / "verified_new.jsonl" else _verified_new_path(VERIFIED_NEW_LOG)
+    task = task.strip().lower()
+    if task not in TASK_CONFIG:
+        raise ValueError(f"Unsupported task '{task}'. Choose from {sorted(TASK_CONFIG)}.")
+
+    cfg = TASK_CONFIG[task]
+    target_artifact = artifact_path or cfg["artifact"]
+    class_order = cfg["classes"]
+
+    v_path = VERIFIED_NEW_LOG if VERIFIED_NEW_LOG != ROOT / "data" / "labels" / "verified_new.jsonl" else _verified_new_path(VERIFIED_NEW_LOG)
     verified_rows = load_verified_rows(task, path=v_path)
 
     agreement = label_agreement(review_queue_path=REVIEW_QUEUE_LOG)
-    task_agr = agreement.get(task.strip().lower())
+    task_agr = agreement.get(task)
     if task_agr and task_agr.get("pairs", 0) > 0 and float(task_agr.get("kappa", 1.0)) < 0.7:
         return {
             "status": "refused",
+            "promoted": False,
             "reason": f"Inter-annotator agreement kappa={task_agr['kappa']} < 0.70 for task '{task}'.",
             "label_agreement": agreement,
         }
@@ -120,13 +210,14 @@ def run_retrain(
     if not triggered:
         return {
             "status": "skipped",
+            "promoted": False,
             "reason": f"verified_new={len(verified_rows)} (< {min_verified}) and no drift alert.",
             "drift": drift,
         }
 
     # Gather high-confidence LLM pseudo-labels (>= 0.8), capped at 20% of verified_new and flagged
     llm_pseudo: list[dict[str, Any]] = []
-    p_path = PREDICTIONS_LOG if PREDICTIONS_LOG != Path(__file__).resolve().parent.parent / "data" / "monitoring" / "predictions.jsonl" else _predictions_path(PREDICTIONS_LOG)
+    p_path = PREDICTIONS_LOG if PREDICTIONS_LOG != ROOT / "data" / "monitoring" / "predictions.jsonl" else _predictions_path(PREDICTIONS_LOG)
     if p_path.exists() and verified_rows:
         cap = max(0, len(verified_rows) // 5)
         for line in p_path.read_text(encoding="utf-8").splitlines():
@@ -138,20 +229,30 @@ def run_retrain(
                 if len(llm_pseudo) >= cap:
                     break
 
-    train_base, gold_base = build_sentiment_dataset()
-    chall_x = [r["text"] for r in train_base] + [r["text"] for r in verified_rows] + [r["text"] for r in llm_pseudo]
-    chall_y = [r["label"] for r in train_base] + [r["label"] for r in verified_rows] + [r["label"] for r in llm_pseudo]
-
-    gold_x = [r["text"] for r in gold_base]
-    gold_y = [r["label"] for r in gold_base]
+    base_x, base_y = _build_base_train(task)
+    chall_x = base_x + [r["text"] for r in verified_rows] + [r["text"] for r in llm_pseudo]
+    chall_y = base_y + [r["label"] for r in verified_rows] + [r["label"] for r in llm_pseudo]
 
     chall_pipe = _build_text_pipeline(seed=42)
     chall_pipe.fit(chall_x, chall_y)
-    chall_eval = _eval_pipeline(chall_pipe, gold_x, gold_y, SENTIMENT_CLASSES)
 
-    champ_bundle = joblib.load(SENTIMENT_MODEL_PATH) if SENTIMENT_MODEL_PATH.exists() else None
+    # Compare champion and challenger on real gold set ONLY
+    gold_x, gold_y = _load_real_gold(task, real_gold_path=real_gold_path)
+    if len(gold_x) < min_real_gold:
+        return {
+            "status": "kept_champion",
+            "promoted": False,
+            "reasons": [f"Real gold set has {len(gold_x)} rows (< {min_real_gold} required for promotion)."],
+            "champion_eval": None,
+            "challenger_eval": None,
+            "verified_new_used": len(verified_rows),
+            "llm_pseudo_used": len(llm_pseudo),
+        }
+
+    chall_eval = _eval_pipeline(chall_pipe, gold_x, gold_y, class_order)
+    champ_bundle = joblib.load(target_artifact) if target_artifact.exists() else None
     if champ_bundle:
-        champ_eval = _eval_pipeline(champ_bundle["pipeline"], gold_x, gold_y, SENTIMENT_CLASSES)
+        champ_eval = _eval_pipeline(champ_bundle["pipeline"], gold_x, gold_y, class_order)
     else:
         champ_eval = {"macro_f1": 0.0, "per_class": {}}
 
@@ -160,7 +261,26 @@ def run_retrain(
         meta = dict((champ_bundle or {}).get("metadata") or {})
         meta.update(chall_eval)
         meta["promoted_from_retrain"] = True
-        joblib.dump({"pipeline": chall_pipe, "metadata": meta}, SENTIMENT_MODEL_PATH)
+        meta["sklearn_version"] = sklearn.__version__
+        meta["promoted_at"] = datetime.now(timezone.utc).isoformat()
+        target_artifact.parent.mkdir(parents=True, exist_ok=True)
+        joblib.dump({"pipeline": chall_pipe, "metadata": meta}, target_artifact)
+
+        # Write promotion record & hot-reload classifier
+        promo_log = _promotion_log_path()
+        promo_log.parent.mkdir(parents=True, exist_ok=True)
+        with promo_log.open("a", encoding="utf-8") as f:
+            f.write(json.dumps({
+                "task": task,
+                "promoted_at": meta["promoted_at"],
+                "artifact": str(target_artifact),
+                "champion_macro_f1": champ_eval["macro_f1"],
+                "challenger_macro_f1": chall_eval["macro_f1"],
+                "real_gold_rows": len(gold_x),
+                "verified_new_used": len(verified_rows),
+                "llm_pseudo_used": len(llm_pseudo),
+            }) + "\n")
+        classifier_registry.reload(task)
 
     if log_mlflow:
         log_mlflow_run(
@@ -182,7 +302,7 @@ def run_retrain(
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="BrandPulse Challenger Retrain & Promotion Gate")
-    parser.add_argument("--task", default="sentiment")
+    parser.add_argument("--task", default="sentiment", choices=["sentiment", "category", "format", "hook"])
     parser.add_argument("--force", action="store_true")
     args = parser.parse_args()
     res = run_retrain(task=args.task, force=args.force)

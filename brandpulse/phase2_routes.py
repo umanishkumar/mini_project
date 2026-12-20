@@ -34,6 +34,7 @@ from ml.classifiers import (
     CATEGORY_MODEL_PATH,
     FORMAT_MODEL_PATH,
     SENTIMENT_MODEL_PATH,
+    DomainRequiredError,
     classifier_registry,
 )
 from ml.evaluation import evaluate_offline_replay
@@ -235,8 +236,11 @@ def onboarding_confirm(payload: OnboardingConfirmRequest):
 
 @router.get("/api/data/status")
 def data_status(brand_id: Optional[str] = None):
+    from worker import get_worker_status
+
     status = store.get_data_status(brand_id=brand_id)
     status["scheduler"] = get_scheduler_status()
+    status["worker"] = get_worker_status()
     return status
 
 
@@ -252,6 +256,59 @@ def run_collector_now(config: CollectorRunRequest):
     )
 
 
+def _call_groq_for_direct_script(
+    brand_name: str,
+    brief: str,
+    tone: str,
+    target_duration: str,
+    scene_range: str,
+    word_range: str,
+) -> Optional[dict]:
+    import requests
+    from config import GROQ_API_BASE, GROQ_API_KEY, GROQ_MAX_TOKENS, GROQ_MODEL
+
+    api_key = os.environ.get("GROQ_API_KEY", GROQ_API_KEY or "").strip()
+    if not api_key:
+        return None
+
+    system_prompt = (
+        "You are a senior short-form & YouTube scriptwriter for brands. "
+        "Return ONLY valid JSON with keys: title (str), logline (str), "
+        "scenes (list of {scene_number: int, visual: str, dialogue: str, duration_sec: int}), "
+        "full_script_document (str)."
+    )
+    user_prompt = (
+        f"Brand: {brand_name}\n"
+        f"Brief: {brief}\n"
+        f"Tone: {tone}\n"
+        f"Target duration: {target_duration} ({scene_range} scenes, {word_range} words)\n"
+        "Write an engaging, policy-compliant video script."
+    )
+    resp = requests.post(
+        f"{GROQ_API_BASE}/chat/completions",
+        headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
+        json={
+            "model": GROQ_MODEL,
+            "temperature": 0.5,
+            "max_tokens": GROQ_MAX_TOKENS,
+            "messages": [
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": user_prompt},
+            ],
+        },
+        timeout=25,
+    )
+    resp.raise_for_status()
+    content = resp.json()["choices"][0]["message"]["content"]
+    start, end = content.find("{"), content.rfind("}") + 1
+    if start == -1 or end <= start:
+        return None
+    parsed = json.loads(content[start:end])
+    if not isinstance(parsed, dict) or not parsed.get("full_script_document") or not isinstance(parsed.get("scenes"), list):
+        return None
+    return parsed
+
+
 @router.post("/api/script/direct", dependencies=[Depends(guard_input_dependency)])
 def generate_direct_script(payload: DirectScriptRequest):
     dur_lower = (payload.target_duration or "").lower()
@@ -263,7 +320,8 @@ def generate_direct_script(payload: DirectScriptRequest):
         scene_range, word_range = "16 to 20", "2,000 to 2,800"
     else:
         scene_range, word_range = "11 to 14", "1,200 to 1,600"
-    return {
+
+    base = {
         "status": "ready",
         "brand_name": payload.brand_name,
         "tone": payload.tone,
@@ -271,6 +329,42 @@ def generate_direct_script(payload: DirectScriptRequest):
         "word_range": word_range,
         "brief": payload.topic_or_brief,
     }
+
+    try:
+        generated = _call_groq_for_direct_script(
+            brand_name=payload.brand_name,
+            brief=payload.topic_or_brief,
+            tone=payload.tone,
+            target_duration=payload.target_duration,
+            scene_range=scene_range,
+            word_range=word_range,
+        )
+    except Exception as exc:
+        base["generated"] = False
+        base["message"] = f"LLM script generation failed ({exc}); returning brief only."
+        return base
+
+    if not generated:
+        base["generated"] = False
+        base["message"] = "GROQ_API_KEY is not configured; returning structured brief only."
+        return base
+
+    # Validate output through guard/policy check
+    full_doc = str(generated.get("full_script_document") or "")
+    policy_label, policy_conf = guard_model.predict(full_doc)
+    if policy_label in {"policy_violation", "abusive"} and float(policy_conf) >= 0.7:
+        base["generated"] = False
+        base["message"] = "Generated script failed safety guard; returning brief only."
+        return base
+
+    base.update({
+        "generated": True,
+        "title": str(generated.get("title") or f"{payload.brand_name} Script"),
+        "logline": str(generated.get("logline") or ""),
+        "scenes": list(generated.get("scenes") or []),
+        "full_script_document": full_doc,
+    })
+    return base
 
 
 # ---------------------------------------------------------------------------
@@ -469,14 +563,20 @@ def api_model_drift():
 def api_model_predict(payload: ModelPredictRequest):
     """Classify a single text item with confidence threshold and LLM fallback tagging."""
     task = payload.task.strip().lower()
-    if task == "sentiment":
-        return classifier_registry.predict_sentiment(payload.text, domain=payload.domain)
-    if task == "category":
-        return classifier_registry.predict_category(payload.text, domain=payload.domain)
-    if task == "format":
-        return classifier_registry.predict_format(payload.text, media_type=payload.media_type, domain=payload.domain)
-    if task == "hook":
-        return classifier_registry.predict_hook(payload.text, domain=payload.domain)
+    try:
+        if task == "sentiment":
+            return classifier_registry.predict_sentiment(payload.text, domain=payload.domain)
+        if task == "category":
+            return classifier_registry.predict_category(payload.text, domain=payload.domain)
+        if task == "format":
+            return classifier_registry.predict_format(payload.text, media_type=payload.media_type, domain=payload.domain)
+        if task == "hook":
+            return classifier_registry.predict_hook(payload.text, domain=payload.domain)
+    except DomainRequiredError as exc:
+        raise HTTPException(
+            status_code=422,
+            detail={"code": "DOMAIN_REQUIRED", "message": str(exc)},
+        ) from exc
     raise HTTPException(status_code=400, detail="task must be sentiment, category, format, or hook")
 
 

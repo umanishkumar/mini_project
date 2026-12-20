@@ -250,16 +250,40 @@ def analyze_confirmed_competitor(
     }
 
 
-def evaluate_competitors_csv(csv_path: Path) -> dict[str, Any]:
-    """Evaluate Relevance ranking vs Follower-Count baseline on data/eval/competitors.csv."""
+def evaluate_competitors_csv(
+    csv_path: Path,
+    data_source: Optional[str] = None,
+    min_real_rows: int = 50,
+) -> dict[str, Any]:
+    """Evaluate Relevance ranking vs Follower-Count baseline on synthetic or real competitor CSV."""
+    source = data_source or ("real" if "real" in csv_path.name.lower() else "synthetic")
     if not csv_path.exists():
-        return {"error": f"{csv_path} not found", "precision_at_5_relevance": 0.0, "precision_at_5_followers": 0.0}
+        return {
+            "data_source": source,
+            "error": f"{csv_path} not found",
+            "precision_at_5_relevance": 0.0,
+            "precision_at_5_followers_baseline": 0.0,
+        }
 
+    all_rows: list[dict[str, Any]] = []
     by_brand: dict[str, list[dict[str, Any]]] = defaultdict(list)
     with csv_path.open("r", encoding="utf-8") as f:
         reader = csv.DictReader(f)
         for row in reader:
-            by_brand[row["brand_name"]].append(row)
+            all_rows.append(row)
+            by_brand[row.get("brand_name") or row.get("brand_id") or "brand"].append(row)
+
+    if source == "real" and len(all_rows) < min_real_rows:
+        return {
+            "status": "NOT ENOUGH REAL DATA",
+            "data_source": "real",
+            "rows": len(all_rows),
+            "required_rows": min_real_rows,
+            "brands_evaluated": len(by_brand),
+            "total_candidates": len(all_rows),
+            "precision_at_5_relevance": None,
+            "precision_at_5_followers_baseline": None,
+        }
 
     rel_p5_scores: list[float] = []
     fol_p5_scores: list[float] = []
@@ -268,8 +292,8 @@ def evaluate_competitors_csv(csv_path: Path) -> dict[str, Any]:
         first = rows[0]
         brand_profile = {
             "name": brand_name,
-            "industry": first["domain"],
-            "description": first["brand_description"],
+            "industry": first.get("domain", "other"),
+            "description": first.get("brand_description", f"{brand_name} {first.get('domain', '')}"),
             "audience": first.get("audience", "Digital consumers"),
             "market": first.get("market", "India"),
             "hashtags": [],
@@ -277,11 +301,11 @@ def evaluate_competitors_csv(csv_path: Path) -> dict[str, Any]:
         candidates = [
             {
                 "handle": r["candidate_handle"],
-                "recent_captions": r["candidate_captions"],
-                "followers": int(r.get("followers", 0)),
-                "avg_likes": int(r.get("avg_likes", 0)),
-                "avg_comments": int(r.get("avg_comments", 0)),
-                "relevant": int(r["relevant"]),
+                "recent_captions": r.get("candidate_captions") or r.get("caption") or "",
+                "followers": int(r.get("followers") or 0),
+                "avg_likes": int(r.get("avg_likes") or 0),
+                "avg_comments": int(r.get("avg_comments") or 0),
+                "relevant": int(r.get("relevant") if r.get("relevant") is not None else r.get("is_relevant", 0)),
             }
             for r in rows
         ]
@@ -296,8 +320,9 @@ def evaluate_competitors_csv(csv_path: Path) -> dict[str, Any]:
         fol_p5_scores.append(sum(top5_fol) / 5.0)
 
     return {
+        "data_source": source,
         "brands_evaluated": len(by_brand),
         "total_candidates": sum(len(v) for v in by_brand.values()),
-        "precision_at_5_relevance": round(float(np.mean(rel_p5_scores)), 4),
-        "precision_at_5_followers_baseline": round(float(np.mean(fol_p5_scores)), 4),
+        "precision_at_5_relevance": round(float(np.mean(rel_p5_scores)), 4) if rel_p5_scores else 0.0,
+        "precision_at_5_followers_baseline": round(float(np.mean(fol_p5_scores)), 4) if fol_p5_scores else 0.0,
     }

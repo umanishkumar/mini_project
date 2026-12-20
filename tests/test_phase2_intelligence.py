@@ -136,11 +136,11 @@ def test_models_load_and_predict_and_fallback():
         "talking_head_review", "reaction", "vlog_storytelling", "other",
     }
 
-    # Unseen domain -> must trigger fallback (rule_fallback when GROQ_API_KEY unset)
+    # Unseen domain without Groq key -> must return explicit unsupported_domain
     with pytest.MonkeyPatch.context() as mp:
         mp.delenv("GROQ_API_KEY", raising=False)
         other_pred = classifier_registry.predict_sentiment("Great product!", domain="Aerospace")
-        assert other_pred["source"] == "rule_fallback"
+        assert other_pred["status"] == "unsupported_domain"
 
         # Impossible confidence threshold -> must trigger rule_fallback when GROQ_API_KEY unset
         strict_reg = ClassifierRegistry(confidence_threshold=0.9999)

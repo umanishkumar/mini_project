@@ -57,6 +57,8 @@ export default function DataStatusPage({ brand, brandId }) {
                 ? `Active (every ${status.scheduler.interval_hours}h)`
                 : `Configured (${status?.scheduler?.interval_hours || 6}h)`}
             </strong>
+            {' · '}Worker Last Run: <strong>{status?.worker?.last_run || 'Not run yet'}</strong>
+            {' · '}Next Run: <strong>{status?.worker?.next_run || 'N/A'}</strong>
           </p>
         </div>
 

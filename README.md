@@ -205,82 +205,88 @@ The selected concept can be taken into the video-generation workflow.
 
 # 🔌 Backend API
 
-The FastAPI backend exposes the following main endpoints.
+The FastAPI backend exposes 44 paths (47 operations, generated from `frontend/contract/openapi.json`):
 
-### Brand
-
-```http
-GET /api/brand
-```
-
-Retrieves the currently saved brand configuration.
-
-```http
-POST /api/brand
-```
-
-Saves or updates the brand configuration.
-
----
-
-### Trends
-
-```http
-GET /api/trends
-```
-
-Retrieves analyzed social-media trends and signals for the configured brand.
-
----
-
-### Content Ideas
-
-```http
-POST /api/generate
-```
-
-Generates AI-powered content concepts using the configured brand information and trend signals.
-
----
-
-### Video Generation
-
-```http
-POST /api/video
-```
-
-Starts a video-generation job.
-
-```http
-GET /api/video/{job_id}
-```
-
-Checks the status of a video-generation job.
-
-```http
-GET /api/download/{job_id}
-```
-
-Downloads the generated video when available.
+| Method | Path | Summary |
+|---|---|---|
+| `POST` | `/api/intelligence/plan` | Create Intelligence Plan |
+| `GET` | `/api/guard/policy` | Guard Policy |
+| `GET` | `/api/guard/status` | Guard Status |
+| `POST` | `/api/guard/check` | Guard Check |
+| `POST` | `/api/auth/signup` | Auth Signup |
+| `POST` | `/api/auth/login` | Auth Login |
+| `POST` | `/api/feedback` | Submit Feedback |
+| `GET` | `/api/model/weights` | Get Model Weights |
+| `POST` | `/api/onboarding/extract` | Onboarding Extract |
+| `POST` | `/api/onboarding/confirm` | Onboarding Confirm |
+| `GET` | `/api/data/status` | Data Status |
+| `POST` | `/api/collector/run` | Run Collector Now |
+| `POST` | `/api/script/direct` | Generate Direct Script |
+| `GET` | `/api/domains` | List Domains |
+| `POST` | `/api/competitors/discover` | Api Discover Competitors |
+| `POST` | `/api/competitors/confirm` | Api Confirm Competitor |
+| `GET` | `/api/competitors` | Api List Competitors |
+| `POST` | `/api/trends/serve-refresh` | Api Serve Then Refresh |
+| `GET` | `/api/trends/refresh-status/{brand_id}` | Api Refresh Status |
+| `GET` | `/api/trends/{domain_or_brand}` | Api Get Windowed Trends |
+| `GET` | `/api/models/cards` | Api Model Cards |
+| `GET` | `/api/models/review-queue` | Api Get Review Queue |
+| `POST` | `/api/models/review-queue/{item_id}` | Api Resolve Review Item |
+| `GET` | `/api/models/drift` | Api Model Drift |
+| `POST` | `/api/models/predict` | Api Model Predict |
+| `GET` | `/api/hooks/performance` | Api Hook Performance |
+| `GET` | `/api/preferences/{brand_id}` | Api Get Preferences |
+| `PUT` | `/api/preferences/{brand_id}` | Api Edit Preferences |
+| `POST` | `/api/preferences/{brand_id}/signal` | Api Record Preference Signal |
+| `POST` | `/api/preferences/{brand_id}/reset` | Api Reset Preferences |
+| `GET` | `/api/system/status` | Api System Status |
+| `GET` | `/api/evaluation/replay` | Api Offline Replay Evaluation |
+| `POST` | `/api/studio/generate` | Api Studio Generate |
+| `GET` | `/api/studio/scripts` | Api Studio List Scripts |
+| `GET` | `/api/studio/scripts/{script_id}` | Api Studio Get Script |
+| `PUT` | `/api/studio/scripts/{script_id}` | Api Studio Update Script |
+| `POST` | `/api/studio/feedback` | Api Studio Feedback |
+| `POST` | `/api/brand` | Save Brand |
+| `GET` | `/api/brand` | Get Brand |
+| `POST` | `/api/trends` | Get Trends |
+| `POST` | `/api/generate` | Generate Ideas |
+| `POST` | `/api/video` | Start Video Generation |
+| `POST` | `/api/video/blueprint` | Generate Video Blueprint |
+| `GET` | `/api/video/{job_id}` | Get Video Status |
+| `GET` | `/api/download/{job_id}` | Download Video |
+| `GET` | `/` | Root |
+| `GET` | `/api/health` | Health |
 
 ---
 
 # ⚙️ Environment Variables
 
-Create a `.env` file in the backend/project environment and configure the required API keys.
-
-Example:
+Create a `.env` file in the repo root and configure the required keys and runtime settings:
 
 ```env
+# Auth & Security
+JWT_SECRET=change-this-in-production
+BRANDPULSE_ENV=development
+CORS_ORIGINS=http://localhost:3000,http://127.0.0.1:3000,http://localhost:5173,http://127.0.0.1:5173
+
+# Data & Worker
+BRANDPULSE_DATA_DIR=
+COLLECT_INTERVAL_HOURS=6
+
+# External APIs
 APIFY_API_TOKEN=your_apify_token
 APIFY_ACTOR_ID=your_apify_actor_id
-
 GROQ_API_KEY=your_groq_api_key
-
 FAL_KEY=your_fal_api_key
-
 REPLICATE_API_TOKEN=your_replicate_api_token
 ```
+
+- `JWT_SECRET`: HMAC signing key for JWTs (required when `BRANDPULSE_ENV=production` or `prod`).
+- `BRANDPULSE_ENV`: `development` or `production`.
+- `CORS_ORIGINS`: Comma-separated list of allowed frontend origins.
+- `BRANDPULSE_DATA_DIR`: Optional override directory for runtime JSON/JSONL data (used by tests for isolation).
+- `COLLECT_INTERVAL_HOURS`: Background worker collection interval in hours (default `6`).
+- `APIFY_API_TOKEN`, `GROQ_API_KEY`: External keys for live Instagram scraping and LLM generation.
 
 Do **not** commit real API keys to GitHub.
 

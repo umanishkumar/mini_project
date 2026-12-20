@@ -143,6 +143,8 @@ def evaluate_offline_replay(
 
     return {
         "k": k,
+        "label": "Simulated (not real users)",
+        "is_simulated": True,
         "users_evaluated": len(per_user_summary),
         "logged_events_count": len([e for e in all_events if not e["simulated"]]),
         "simulated_events_count": len([e for e in all_events if e["simulated"]]),

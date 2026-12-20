@@ -115,6 +115,8 @@ def serve_then_refresh(
     else:
         _bg_job()
 
+    refresh_st = get_refresh_status(brand_id)
+    is_stale = stale_warning or (refresh_st.get("status") == "cache_only")
     return {
         "brand_id": brand_id,
         "domain": domain,
@@ -122,8 +124,10 @@ def serve_then_refresh(
         "posts": pool_posts,
         "last_refreshed_at": last_refreshed_at,
         "age_hours": age_hours,
+        "stale_age_hours": age_hours,
+        "stale": is_stale,
         "stale_warning": stale_warning,
-        "refresh": get_refresh_status(brand_id),
+        "refresh": refresh_st,
     }
 
 
@@ -298,6 +302,100 @@ def start_collector_scheduler(
     except Exception as exc:
         logger.warning("APScheduler failed to start (%s); manual collection still works.", exc)
         return None
+
+
+class SocialDataSource:
+    """Pluggable social data source interface (Apify, YouTube Data API, Reddit, etc.)."""
+
+    name: str = "base"
+
+    def fetch_posts(self, queries: list[str], limit: int = 20) -> tuple[list[dict[str, Any]], Optional[str]]:
+        raise NotImplementedError
+
+
+class ApifyDataSource(SocialDataSource):
+    name = "apify"
+
+    def __init__(self, fetch_fn: Optional[Callable[[list[str]], tuple[list[dict[str, Any]], Optional[str]]]] = None):
+        self._fetch_fn = fetch_fn
+
+    def fetch_posts(self, queries: list[str], limit: int = 20) -> tuple[list[dict[str, Any]], Optional[str]]:
+        if self._fetch_fn is None:
+            return [], "Apify fetch function not configured"
+        return self._fetch_fn(queries)
+
+
+class RedditDataSource(SocialDataSource):
+    """Lightweight second data source using Reddit public JSON search API."""
+
+    name = "reddit"
+
+    def fetch_posts(self, queries: list[str], limit: int = 10) -> tuple[list[dict[str, Any]], Optional[str]]:
+        import json
+        import urllib.parse
+        import urllib.request
+
+        posts: list[dict[str, Any]] = []
+        try:
+            for q in queries[:3]:
+                url = f"https://www.reddit.com/search.json?q={urllib.parse.quote(q)}&limit={limit}&sort=hot"
+                req = urllib.request.Request(url, headers={"User-Agent": "BrandPulse/1.0"})
+                with urllib.request.urlopen(req, timeout=8) as resp:
+                    data = json.loads(resp.read().decode("utf-8"))
+                for child in (data.get("data") or {}).get("children") or []:
+                    d = child.get("data") or {}
+                    posts.append({
+                        "post_id": f"reddit_{d.get('id', '')}",
+                        "platform": "reddit",
+                        "caption": f"{d.get('title', '')} {d.get('selftext', '')[:200]}".strip(),
+                        "likes": int(d.get("score") or 0),
+                        "comments_count": int(d.get("num_comments") or 0),
+                        "hashtags": [q],
+                        "collected_at": datetime.now(timezone.utc).isoformat(),
+                    })
+            return posts, None
+        except Exception as exc:
+            return [], str(exc)
+
+
+def fetch_with_snapshot_fallback(
+    sources: list[SocialDataSource],
+    queries: list[str],
+    domain: str = "other",
+    store_instance=None,
+) -> dict[str, Any]:
+    """Try registered data sources in order; on total failure, serve last good snapshot marked stale=True."""
+    db = store_instance or store
+    errors: list[str] = []
+    for src in sources:
+        posts, err = src.fetch_posts(queries)
+        if posts and not err:
+            return {"source": src.name, "posts": posts, "stale": False, "stale_age_hours": 0.0, "error": None}
+        if err:
+            errors.append(f"{src.name}: {err}")
+
+    # Fallback to last good cached snapshot
+    cached = [p for p in db.find("processed_posts", limit=0) if (p.get("domain") == domain or not domain)]
+    now = datetime.now(timezone.utc)
+    timestamps: list[datetime] = []
+    for p in cached:
+        ts = p.get("collected_at") or p.get("published_at")
+        if ts:
+            try:
+                dt = datetime.fromisoformat(str(ts).replace("Z", "+00:00"))
+                if dt.tzinfo is None:
+                    dt = dt.replace(tzinfo=timezone.utc)
+                timestamps.append(dt)
+            except Exception:
+                pass
+    age_hours = round((now - max(timestamps)).total_seconds() / 3600.0, 2) if timestamps else None
+    return {
+        "source": "snapshot_cache",
+        "posts": cached,
+        "stale": True,
+        "stale_age_hours": age_hours,
+        "error": "; ".join(errors) if errors else "All sources failed",
+    }
 
 
 def get_scheduler_status() -> dict[str, Any]:

@@ -27,7 +27,7 @@ from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import accuracy_score, classification_report, confusion_matrix, f1_score
 from sklearn.pipeline import FeatureUnion, Pipeline
 
-from domains import is_trained_domain, resolve_domain_key
+from domains import infer_domain_from_text, is_trained_domain, resolve_domain_key
 from .datasets import (
     CATEGORY_CLASSES,
     FORMAT_CLASSES,
@@ -115,8 +115,27 @@ def _build_text_pipeline(seed: int = 42) -> Pipeline:
     return Pipeline([("features", features), ("clf", CalibratedClassifierCV(base, cv=3, method="sigmoid"))])
 
 
+def _build_embedding_text_pipeline(seed: int = 42) -> Pipeline:
+    """TF-IDF + TruncatedSVD semantic embedding pipeline for category/format cross-domain transfer."""
+    from sklearn.decomposition import TruncatedSVD
+
+    tfidf = FeatureUnion(
+        [
+            ("word", TfidfVectorizer(ngram_range=(1, 2), max_features=12000, sublinear_tf=True)),
+            ("char", TfidfVectorizer(analyzer="char_wb", ngram_range=(3, 5), max_features=15000, sublinear_tf=True)),
+        ]
+    )
+    svd = TruncatedSVD(n_components=128, random_state=seed)
+    features = Pipeline([("tfidf", tfidf), ("svd", svd)])
+    base = LogisticRegression(class_weight="balanced", max_iter=1000, random_state=seed)
+    return Pipeline([("features", features), ("clf", CalibratedClassifierCV(base, cv=3, method="sigmoid"))])
+
+
+class DomainRequiredError(ValueError):
+    """Raised when domain is missing and cannot be inferred from brand profile or text."""
+
+
 def _evaluate_model(
-    model_name: str,
     pipeline: Pipeline,
     train_texts: list[str],
     train_labels: list[str],
@@ -433,6 +452,37 @@ class ClassifierRegistry:
             logger.warning("Failed loading %s model: %s", name, exc)
             return None
 
+    def reload(self, task: Optional[str] = None) -> None:
+        """Clear cached model bundle(s) so next prediction hot-reloads from disk."""
+        if task:
+            self._cache.pop(task.strip().lower(), None)
+        else:
+            self._cache.clear()
+
+    def _resolve_or_infer_domain(
+        self,
+        text: str,
+        domain_or_industry: Optional[str] = None,
+        brand_id: Optional[str] = None,
+    ) -> str:
+        if domain_or_industry and str(domain_or_industry).strip():
+            return resolve_domain_key(domain_or_industry)
+        if brand_id:
+            try:
+                from storage.store import store
+
+                prof = store.find_one("brand_profiles", {"brand_id": brand_id})
+                if prof and (prof.get("industry") or prof.get("domain")):
+                    return resolve_domain_key(prof.get("industry") or prof.get("domain"))
+            except Exception:
+                pass
+        inferred = infer_domain_from_text(text)
+        if inferred:
+            return inferred
+        raise DomainRequiredError(
+            "DOMAIN_REQUIRED: domain is required or could not be inferred from brand profile or text."
+        )
+
     def _predict(
         self,
         task: str,
@@ -440,16 +490,47 @@ class ClassifierRegistry:
         text: str,
         domain_or_industry: Optional[str] = None,
         default_label: str = "other",
+        brand_id: Optional[str] = None,
     ) -> dict[str, Any]:
-        domain_key = resolve_domain_key(domain_or_industry)
+        domain_key = self._resolve_or_infer_domain(text, domain_or_industry, brand_id=brand_id)
         bundle = self._load(task, path)
 
-        if not is_trained_domain(domain_key) or bundle is None:
+        if not is_trained_domain(domain_key):
+            if self.use_llm_api and os.environ.get("GROQ_API_KEY", "").strip():
+                fallback_lbl, fallback_source = self._llm_fallback_classify(task, text, default_label)
+                if fallback_source == "llm":
+                    log_prediction(
+                        task=task,
+                        text=text,
+                        label=fallback_lbl,
+                        confidence=0.50,
+                        source="llm",
+                        model_version=MODEL_VERSION,
+                        domain=domain_key,
+                        llm_label=fallback_lbl,
+                        threshold=self.confidence_threshold,
+                    )
+                    return {
+                        "label": fallback_lbl,
+                        "confidence": 0.50,
+                        "source": "llm",
+                        "reason": "Unsupported domain; routed to LLM classifier.",
+                    }
+            return {
+                "status": "unsupported_domain",
+                "domain": domain_key,
+                "label": None,
+                "confidence": 0.0,
+                "source": "unsupported_domain",
+                "reason": f"Domain '{domain_key}' is not in the 5 trained domains and no LLM key is configured.",
+            }
+
+        if bundle is None:
             fallback_lbl, fallback_source = self._llm_fallback_classify(task, text, default_label)
             reason = (
-                "Unsupported domain or missing artifact; routed to LLM fallback."
+                "Missing artifact; routed to LLM fallback."
                 if fallback_source == "llm"
-                else "Unsupported domain or missing artifact; routed to keyword rule_fallback."
+                else "Missing artifact; routed to keyword rule_fallback."
             )
             log_prediction(
                 task=task,
@@ -518,21 +599,21 @@ class ClassifierRegistry:
             "version": MODEL_VERSION,
         }
 
-    def predict_sentiment(self, comment: str, domain: Optional[str] = None) -> dict[str, Any]:
-        return self._predict("sentiment", SENTIMENT_MODEL_PATH, comment, domain, "neutral")
+    def predict_sentiment(self, comment: str, domain: Optional[str] = None, brand_id: Optional[str] = None) -> dict[str, Any]:
+        return self._predict("sentiment", SENTIMENT_MODEL_PATH, comment, domain, "neutral", brand_id=brand_id)
 
-    def predict_category(self, caption: str, domain: Optional[str] = None) -> dict[str, Any]:
-        return self._predict("category", CATEGORY_MODEL_PATH, caption, domain, "educational")
+    def predict_category(self, caption: str, domain: Optional[str] = None, brand_id: Optional[str] = None) -> dict[str, Any]:
+        return self._predict("category", CATEGORY_MODEL_PATH, caption, domain, "educational", brand_id=brand_id)
 
     def predict_format(
-        self, caption: str, media_type: str = "UNKNOWN", domain: Optional[str] = None
+        self, caption: str, media_type: str = "UNKNOWN", domain: Optional[str] = None, brand_id: Optional[str] = None
     ) -> dict[str, Any]:
         enriched = f"{caption} [MEDIA:{media_type}]"
-        return self._predict("format", FORMAT_MODEL_PATH, enriched, domain, "other")
+        return self._predict("format", FORMAT_MODEL_PATH, enriched, domain, "other", brand_id=brand_id)
 
-    def predict_hook(self, caption_or_hook: str, domain: Optional[str] = None) -> dict[str, Any]:
+    def predict_hook(self, caption_or_hook: str, domain: Optional[str] = None, brand_id: Optional[str] = None) -> dict[str, Any]:
         hook_txt = extract_hook(caption_or_hook)
-        return self._predict("hook", HOOK_MODEL_PATH, hook_txt, domain, "other")
+        return self._predict("hook", HOOK_MODEL_PATH, hook_txt, domain, "other", brand_id=brand_id)
 
     def get_model_cards(self) -> dict[str, Any]:
         cards: dict[str, Any] = {

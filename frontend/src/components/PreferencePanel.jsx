@@ -129,7 +129,7 @@ export default function PreferencePanel({ brand }) {
         <div className="rounded-xl border border-indigo-100 bg-indigo-50/60 p-3.5 text-xs text-slate-700 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2 font-medium text-indigo-900">
             <Sparkles size={14} />
-            Offline Feedback Replay ({replay.users_evaluated} users; {replay.simulated_events_count} simulated events marked)
+            Offline Feedback Replay — Simulated (not real users) ({replay.users_evaluated} users; {replay.simulated_events_count} simulated events marked)
           </div>
           <div className="flex flex-wrap gap-4">
             <span>Approval@5: <strong>{(replay.approval_rate_before * 100).toFixed(1)}%</strong> &rarr; <strong className="text-emerald-700">{(replay.approval_rate_after * 100).toFixed(1)}%</strong></span>

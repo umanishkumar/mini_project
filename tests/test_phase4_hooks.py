@@ -34,7 +34,9 @@ def test_hook_analysis_returns_insufficient_data_below_30():
         {"username": "creator_a", "caption": "Are you ready for summer?", "likes": 100, "comments": 5}
         for _ in range(10)
     ]
-    res_small = analyze_hook_performance(small_posts, classifier_registry.predict_hook, min_n=30)
+    res_small = analyze_hook_performance(
+        small_posts, classifier_registry.predict_hook, domain="fashion_apparel", min_n=30
+    )
     for row in res_small["breakdown"]:
         assert row["status"] == "insufficient data"
         assert row["mean_within_account_percentile"] is None
