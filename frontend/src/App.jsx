@@ -1,16 +1,16 @@
-﻿import { useEffect, useState } from 'react'
+﻿import { lazy, Suspense, useEffect, useState } from 'react'
 import { api, setAuthToken, AUTH_EXPIRED_EVENT } from './api.js'
 
 import BrandSetup from './components/BrandSetup.jsx'
 import TrendFeed from './components/TrendFeed.jsx'
 import IdeaCards from './components/IdeaCards.jsx'
-import VideoStudio from './components/VideoStudio.jsx'
-import DirectScriptStudio from './components/DirectScriptStudio.jsx'
-import CreatorStudioPanel from './components/CreatorStudioPanel.jsx'
-import BrandOnboarding from './components/BrandOnboarding.jsx'
-import DataStatusPage from './components/DataStatusPage.jsx'
-import CompetitorsPage from './components/CompetitorsPage.jsx'
-import ModelPage from './components/ModelPage.jsx'
+const VideoStudio = lazy(() => import('./components/VideoStudio.jsx'))
+const DirectScriptStudio = lazy(() => import('./components/DirectScriptStudio.jsx'))
+const CreatorStudioPanel = lazy(() => import('./components/CreatorStudioPanel.jsx'))
+const BrandOnboarding = lazy(() => import('./components/BrandOnboarding.jsx'))
+const DataStatusPage = lazy(() => import('./components/DataStatusPage.jsx'))
+const CompetitorsPage = lazy(() => import('./components/CompetitorsPage.jsx'))
+const ModelPage = lazy(() => import('./components/ModelPage.jsx'))
 import LoginScreen from './components/LoginScreen.jsx'
 import IntelligenceRadar from './components/IntelligenceRadar.jsx'
 import ContentPolicyModal from './components/ContentPolicyModal.jsx'
@@ -1532,7 +1532,9 @@ export default function App() {
             />
           )}
 
-          {renderPage()}
+          <Suspense fallback={<div style={{ padding: 24, color: '#94a3b8' }}>Loading...</div>}>
+            {renderPage()}
+          </Suspense>
 
         </main>
 

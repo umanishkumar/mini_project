@@ -26,6 +26,36 @@ export default function CreatorStudioPanel({ brand, opportunities = [] }) {
   const [result, setResult] = useState(null)
   const [savedScripts, setSavedScripts] = useState([])
   const [schedDate, setSchedDate] = useState('')
+  const [planResult, setPlanResult] = useState(null)
+  const [planLoading, setPlanLoading] = useState(false)
+
+  async function handleGeneratePlan() {
+    setPlanLoading(true)
+    setError('')
+    try {
+      const res = await api.planIntelligence({
+        brand_id: brandId,
+        brand_name: brandName || 'Brand',
+        industry: industry || 'Beauty & Skincare',
+        topic: topic || campaign || 'Product launch',
+        platform,
+      })
+      setPlanResult(res)
+    } catch (err) {
+      setError(err.message || 'Failed to generate campaign plan.')
+    } finally {
+      setPlanLoading(false)
+    }
+  }
+
+  async function handleOpenSavedScript(s) {
+    try {
+      const res = await api.studioGetScript(s.script_id)
+      setResult(res?.script || res?.record || res || s)
+    } catch {
+      setResult(s)
+    }
+  }
 
   async function loadScripts() {
     try {
@@ -343,6 +373,31 @@ export default function CreatorStudioPanel({ brand, opportunities = [] }) {
 
       {/* Saved Scripts / Content Calendar (4E) */}
       <div className="rounded-2xl border border-slate-200/80 bg-white/95 p-5 shadow-sm space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-sm font-semibold text-slate-900 flex items-center gap-2">
+            <Sparkles size={16} className="text-indigo-600" />
+            Campaign Plan
+          </h3>
+          <button
+            type="button"
+            onClick={handleGeneratePlan}
+            disabled={planLoading}
+            className="rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-medium text-indigo-700 hover:bg-indigo-100 disabled:opacity-50"
+          >
+            {planLoading ? 'Planning...' : 'Generate Campaign Plan'}
+          </button>
+        </div>
+        {planResult && (
+          <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs space-y-1">
+            <div className="font-semibold text-slate-800">{planResult.summary || planResult.strategy || 'Campaign Plan Ready'}</div>
+            {Array.isArray(planResult.steps) && planResult.steps.map((st, idx) => (
+              <div key={idx} className="text-slate-600">• {typeof st === 'string' ? st : st.title || JSON.stringify(st)}</div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <div className="rounded-2xl border border-slate-200/80 bg-white/95 p-5 shadow-sm space-y-3">
         <h3 className="text-sm font-semibold text-slate-900 flex items-center gap-2">
           <Calendar size={16} className="text-indigo-600" />
           Content Calendar &amp; Saved Scripts ({savedScripts.length})
@@ -367,7 +422,7 @@ export default function CreatorStudioPanel({ brand, opportunities = [] }) {
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
-                    onClick={() => setResult(s)}
+                    onClick={() => handleOpenSavedScript(s)}
                     className="rounded-lg border border-slate-200 px-2.5 py-1 hover:bg-slate-50"
                   >
                     Open
