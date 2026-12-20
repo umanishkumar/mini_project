@@ -429,23 +429,31 @@
     }
    }
   },
-  "/api/collector/run": {
-   "post": {
+  "/api/data/freshness": {
+   "get": {
     "tags": [
      "BrandPulse Intelligence Layer"
     ],
-    "summary": "Run Collector Now",
-    "operationId": "run_collector_now_api_collector_run_post",
-    "requestBody": {
-     "content": {
-      "application/json": {
-       "schema": {
-        "$ref": "#/components/schemas/CollectorRunRequest"
-       }
+    "summary": "Data Freshness",
+    "operationId": "data_freshness_api_data_freshness_get",
+    "parameters": [
+     {
+      "name": "brand_id",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Brand Id"
       }
-     },
-     "required": true
-    },
+     }
+    ],
     "responses": {
      "200": {
       "description": "Successful Response",
@@ -468,18 +476,18 @@
     }
    }
   },
-  "/api/script/direct": {
+  "/api/collector/run": {
    "post": {
     "tags": [
      "BrandPulse Intelligence Layer"
     ],
-    "summary": "Generate Direct Script",
-    "operationId": "generate_direct_script_api_script_direct_post",
+    "summary": "Run Collector Now",
+    "operationId": "run_collector_now_api_collector_run_post",
     "requestBody": {
      "content": {
       "application/json": {
        "schema": {
-        "$ref": "#/components/schemas/DirectScriptRequest"
+        "$ref": "#/components/schemas/CollectorRunRequest"
        }
       }
      },
@@ -1631,154 +1639,6 @@
     }
    }
   },
-  "/api/video": {
-   "post": {
-    "summary": "Start Video Generation",
-    "description": "Video generation is out of scope in Phase 2; returns 501 after input guardrails.",
-    "operationId": "start_video_generation_api_video_post",
-    "requestBody": {
-     "content": {
-      "application/json": {
-       "schema": {
-        "$ref": "#/components/schemas/VideoRequest"
-       }
-      }
-     },
-     "required": true
-    },
-    "responses": {
-     "200": {
-      "description": "Successful Response",
-      "content": {
-       "application/json": {
-        "schema": {}
-       }
-      }
-     },
-     "422": {
-      "description": "Validation Error",
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/HTTPValidationError"
-        }
-       }
-      }
-     }
-    }
-   }
-  },
-  "/api/video/blueprint": {
-   "post": {
-    "summary": "Generate Video Blueprint",
-    "description": "Universal BrandPulse content production blueprint generator.\n\n- Understands different marketing content types.\n- Separates content objective from publishing format.\n- Adapts production instructions dynamically.\n- Preserves the existing frontend JSON contract.\n- Repairs malformed or incomplete JSON.\n- Handles Groq HTTP 429 separately.\n- Does not modify the global Groq helper or AI Idea Generation.",
-    "operationId": "generate_video_blueprint_api_video_blueprint_post",
-    "requestBody": {
-     "content": {
-      "application/json": {
-       "schema": {
-        "$ref": "#/components/schemas/VideoRequest"
-       }
-      }
-     },
-     "required": true
-    },
-    "responses": {
-     "200": {
-      "description": "Successful Response",
-      "content": {
-       "application/json": {
-        "schema": {}
-       }
-      }
-     },
-     "422": {
-      "description": "Validation Error",
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/HTTPValidationError"
-        }
-       }
-      }
-     }
-    }
-   }
-  },
-  "/api/video/{job_id}": {
-   "get": {
-    "summary": "Get Video Status",
-    "operationId": "get_video_status_api_video__job_id__get",
-    "parameters": [
-     {
-      "name": "job_id",
-      "in": "path",
-      "required": true,
-      "schema": {
-       "type": "string",
-       "title": "Job Id"
-      }
-     }
-    ],
-    "responses": {
-     "200": {
-      "description": "Successful Response",
-      "content": {
-       "application/json": {
-        "schema": {}
-       }
-      }
-     },
-     "422": {
-      "description": "Validation Error",
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/HTTPValidationError"
-        }
-       }
-      }
-     }
-    }
-   }
-  },
-  "/api/download/{job_id}": {
-   "get": {
-    "summary": "Download Video",
-    "operationId": "download_video_api_download__job_id__get",
-    "parameters": [
-     {
-      "name": "job_id",
-      "in": "path",
-      "required": true,
-      "schema": {
-       "type": "string",
-       "title": "Job Id"
-      }
-     }
-    ],
-    "responses": {
-     "200": {
-      "description": "Successful Response",
-      "content": {
-       "application/json": {
-        "schema": {}
-       }
-      }
-     },
-     "422": {
-      "description": "Validation Error",
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/HTTPValidationError"
-        }
-       }
-      }
-     }
-    }
-   }
-  },
   "/": {
    "get": {
     "summary": "Root",
@@ -2030,34 +1890,6 @@
     ],
     "title": "CompetitorDiscoverRequest"
    },
-   "DirectScriptRequest": {
-    "properties": {
-     "brand_name": {
-      "type": "string",
-      "title": "Brand Name",
-      "default": "Brand"
-     },
-     "tone": {
-      "type": "string",
-      "title": "Tone",
-      "default": "Bold, Gen-Z"
-     },
-     "topic_or_brief": {
-      "type": "string",
-      "title": "Topic Or Brief"
-     },
-     "target_duration": {
-      "type": "string",
-      "title": "Target Duration",
-      "default": "3-5 min"
-     }
-    },
-    "type": "object",
-    "required": [
-     "topic_or_brief"
-    ],
-    "title": "DirectScriptRequest"
-   },
    "FeedbackRequest": {
     "properties": {
      "idea_id": {
@@ -2178,110 +2010,6 @@
     },
     "type": "object",
     "title": "HTTPValidationError"
-   },
-   "IdeaPayload": {
-    "properties": {
-     "id": {
-      "anyOf": [
-       {
-        "type": "string",
-        "maxLength": 80
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Id"
-     },
-     "title": {
-      "type": "string",
-      "maxLength": 160,
-      "title": "Title",
-      "default": ""
-     },
-     "hook": {
-      "type": "string",
-      "maxLength": 240,
-      "title": "Hook",
-      "default": ""
-     },
-     "concept": {
-      "type": "string",
-      "maxLength": 800,
-      "title": "Concept",
-      "default": ""
-     },
-     "format": {
-      "type": "string",
-      "maxLength": 80,
-      "title": "Format",
-      "default": ""
-     },
-     "tone": {
-      "type": "string",
-      "maxLength": 80,
-      "title": "Tone",
-      "default": ""
-     },
-     "visual_direction": {
-      "type": "string",
-      "maxLength": 600,
-      "title": "Visual Direction",
-      "default": ""
-     },
-     "image_prompt": {
-      "type": "string",
-      "maxLength": 600,
-      "title": "Image Prompt",
-      "default": ""
-     },
-     "caption": {
-      "type": "string",
-      "maxLength": 300,
-      "title": "Caption",
-      "default": ""
-     },
-     "hashtags": {
-      "items": {
-       "type": "string"
-      },
-      "type": "array",
-      "maxItems": 10,
-      "title": "Hashtags"
-     },
-     "why_it_fits": {
-      "type": "string",
-      "maxLength": 400,
-      "title": "Why It Fits",
-      "default": ""
-     },
-     "topic_id": {
-      "anyOf": [
-       {
-        "type": "string",
-        "maxLength": 64
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Topic Id"
-     },
-     "source": {
-      "anyOf": [
-       {
-        "type": "string",
-        "maxLength": 40
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Source"
-     }
-    },
-    "type": "object",
-    "title": "IdeaPayload"
    },
    "IntelligencePlan": {
     "properties": {
@@ -3291,22 +3019,6 @@
      "type"
     ],
     "title": "ValidationError"
-   },
-   "VideoRequest": {
-    "properties": {
-     "idea": {
-      "$ref": "#/components/schemas/IdeaPayload"
-     },
-     "brand": {
-      "$ref": "#/components/schemas/BrandConfig"
-     }
-    },
-    "type": "object",
-    "required": [
-     "idea",
-     "brand"
-    ],
-    "title": "VideoRequest"
    }
   }
  }

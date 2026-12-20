@@ -32,7 +32,7 @@ if not exist ".venv\Scripts\python.exe" (
 call ".venv\Scripts\activate.bat"
 
 REM 3. Install Python packages if fastapi is not yet in .venv
-python -c "import fastapi, sklearn, mlflow" 2>nul
+python -c "import fastapi, sklearn, mlflow, pymongo, apscheduler" 2>nul
 if errorlevel 1 (
     echo [2/4] Installing Python dependencies into .venv...
     python -m pip install --upgrade pip
@@ -49,9 +49,9 @@ if not exist "brandpulse\guardrails\artifacts\guard_model.joblib" (
     echo [3/4] Guard classifier artifact ready.
 )
 
-REM 5. Run demo readiness check
+REM 5. Run demo readiness check (non-fatal)
 echo [4/5] Running BrandPulse demo readiness check...
-python scripts\demo_check.py
+python scripts\demo_check.py || echo [Warn] demo_check exited with warnings; continuing.
 
 REM 6. Install frontend dependencies if missing
 if not exist "frontend\node_modules" (

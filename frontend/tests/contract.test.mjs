@@ -48,15 +48,13 @@ const brand = { name: 'ChaiLab', tone: 'Friendly', audience: 'Students', descrip
 const idea = { title: 'x', hook: 'y' }
 const samples = {
   saveBrand: [brand], getBrand: ['b1'], getTrends: [brand],
-  generateIdeas: [brand, {}, ['t'], 'angle'], generateVideoBlueprint: [idea, brand],
-  startVideo: [idea, brand], getVideoStatus: ['job1'],
+  generateIdeas: [brand, {}, ['t'], 'angle'],
   getGuardPolicy: [], getGuardStatus: [], checkGuardText: ['hello brand'],
   submitFeedback: [{ idea_id: 'i1', action: 'approve' }],
   getModelWeights: ['ChaiLab', 'b1'],
   extractOnboarding: ['ChaiLab', 'Tea brand', 'b1'],
   confirmOnboarding: [{ brand_name: 'ChaiLab' }],
-  getDataStatus: ['b1'], runCollector: [brand],
-  generateDirectScript: [{ topic_or_brief: 'A long enough brief' }],
+  getDataStatus: ['b1'], getDataFreshness: ['b1'], runCollector: [brand],
   signup: [{ email_or_username: 'a@b.co', password: 'pass1234', brand_name: 'ChaiLab' }],
   login: [{ email_or_username: 'a@b.co', password: 'pass1234' }],
   getDomains: [], discoverCompetitors: ['b1'],
@@ -76,7 +74,6 @@ const samples = {
 }
 
 for (const [name, fn] of Object.entries(api)) {
-  if (name === 'downloadUrl') continue
   test(`api.${name} matches backend contract`, async () => {
     assert.ok(samples[name], `no sample args for api.${name} - add one to this test`)
     calls = []
@@ -118,16 +115,10 @@ test('every backend /api route is reachable from api.js', async () => {
     for (const m of Object.keys(ops)) {
       const re = new RegExp('^' + tpl.replace(/\{[^}]+\}/g, '[^/]+') + '$')
       const hit = [...seen].some((s) => s.startsWith(m.toUpperCase() + ' ') && re.test(s.split(' ')[1]))
-      if (!hit && tpl !== '/api/download/{job_id}') unreachable.push(`${m.toUpperCase()} ${tpl}`)
+      if (!hit) unreachable.push(`${m.toUpperCase()} ${tpl}`)
     }
   }
   assert.deepEqual(unreachable, [], 'backend routes with no frontend client method')
-})
-
-test('downloadUrl points at a real backend route', () => {
-  const u = api.downloadUrl('job 1')
-  assert.equal(u, '/api/download/job%201')
-  assert.ok(findOperation('GET', '/api/download/abc'))
 })
 
 test('generateIdeas only sends creative_angle when provided', async () => {

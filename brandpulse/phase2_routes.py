@@ -16,6 +16,7 @@ from auth import (
     is_auth_required,
     login_user,
     make_brand_id,
+    require_admin,
     signup_user,
 )
 from collector import (
@@ -234,7 +235,7 @@ def onboarding_confirm(payload: OnboardingConfirmRequest):
     return {"status": "confirmed", "brand_id": b_id, "profile": profile}
 
 
-@router.get("/api/data/status")
+@router.get("/api/data/status", dependencies=[Depends(require_admin)])
 def data_status(brand_id: Optional[str] = None):
     from worker import get_worker_status
 
@@ -244,7 +245,23 @@ def data_status(brand_id: Optional[str] = None):
     return status
 
 
-@router.post("/api/collector/run", dependencies=[Depends(guard_input_dependency)])
+@router.get("/api/data/freshness", dependencies=[Depends(get_current_user)])
+def data_freshness(
+    brand_id: Optional[str] = None,
+    current_user: Optional[dict] = Depends(get_current_user),
+):
+    resolved_bid = assert_brand_ownership(current_user, brand_id) if brand_id else None
+    status = store.get_data_status(brand_id=resolved_bid)
+    collections = status.get("collections") or {}
+    sample_size = int(collections.get("processed_posts") or status.get("raw_count") or 0)
+    return {
+        "sample_size": sample_size,
+        "newest_post_date": status.get("newest_post"),
+        "last_refresh": status.get("last_refresh"),
+    }
+
+
+@router.post("/api/collector/run", dependencies=[Depends(require_admin), Depends(guard_input_dependency)])
 def run_collector_now(config: CollectorRunRequest):
     b_id = config.brand_id or make_brand_id(config.name)
     terms = [t if str(t).startswith("#") else f"#{t}" for t in (config.hashtags or []) if str(t).strip()]
@@ -254,117 +271,6 @@ def run_collector_now(config: CollectorRunRequest):
         hashtags=terms,
         fetch_fn=_fetch_apify_fn,
     )
-
-
-def _call_groq_for_direct_script(
-    brand_name: str,
-    brief: str,
-    tone: str,
-    target_duration: str,
-    scene_range: str,
-    word_range: str,
-) -> Optional[dict]:
-    import requests
-    from config import GROQ_API_BASE, GROQ_API_KEY, GROQ_MAX_TOKENS, GROQ_MODEL
-
-    api_key = os.environ.get("GROQ_API_KEY", GROQ_API_KEY or "").strip()
-    if not api_key:
-        return None
-
-    system_prompt = (
-        "You are a senior short-form & YouTube scriptwriter for brands. "
-        "Return ONLY valid JSON with keys: title (str), logline (str), "
-        "scenes (list of {scene_number: int, visual: str, dialogue: str, duration_sec: int}), "
-        "full_script_document (str)."
-    )
-    user_prompt = (
-        f"Brand: {brand_name}\n"
-        f"Brief: {brief}\n"
-        f"Tone: {tone}\n"
-        f"Target duration: {target_duration} ({scene_range} scenes, {word_range} words)\n"
-        "Write an engaging, policy-compliant video script."
-    )
-    resp = requests.post(
-        f"{GROQ_API_BASE}/chat/completions",
-        headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
-        json={
-            "model": GROQ_MODEL,
-            "temperature": 0.5,
-            "max_tokens": GROQ_MAX_TOKENS,
-            "messages": [
-                {"role": "system", "content": system_prompt},
-                {"role": "user", "content": user_prompt},
-            ],
-        },
-        timeout=25,
-    )
-    resp.raise_for_status()
-    content = resp.json()["choices"][0]["message"]["content"]
-    start, end = content.find("{"), content.rfind("}") + 1
-    if start == -1 or end <= start:
-        return None
-    parsed = json.loads(content[start:end])
-    if not isinstance(parsed, dict) or not parsed.get("full_script_document") or not isinstance(parsed.get("scenes"), list):
-        return None
-    return parsed
-
-
-@router.post("/api/script/direct", dependencies=[Depends(guard_input_dependency)])
-def generate_direct_script(payload: DirectScriptRequest):
-    dur_lower = (payload.target_duration or "").lower()
-    if "60" in dur_lower or "90" in dur_lower:
-        scene_range, word_range = "5 to 7", "350 to 500"
-    elif "2-3" in dur_lower or "3 min" in dur_lower:
-        scene_range, word_range = "8 to 10", "700 to 1,000"
-    elif "8-10" in dur_lower or "10 min" in dur_lower:
-        scene_range, word_range = "16 to 20", "2,000 to 2,800"
-    else:
-        scene_range, word_range = "11 to 14", "1,200 to 1,600"
-
-    base = {
-        "status": "ready",
-        "brand_name": payload.brand_name,
-        "tone": payload.tone,
-        "scene_range": scene_range,
-        "word_range": word_range,
-        "brief": payload.topic_or_brief,
-    }
-
-    try:
-        generated = _call_groq_for_direct_script(
-            brand_name=payload.brand_name,
-            brief=payload.topic_or_brief,
-            tone=payload.tone,
-            target_duration=payload.target_duration,
-            scene_range=scene_range,
-            word_range=word_range,
-        )
-    except Exception as exc:
-        base["generated"] = False
-        base["message"] = f"LLM script generation failed ({exc}); returning brief only."
-        return base
-
-    if not generated:
-        base["generated"] = False
-        base["message"] = "GROQ_API_KEY is not configured; returning structured brief only."
-        return base
-
-    # Validate output through guard/policy check
-    full_doc = str(generated.get("full_script_document") or "")
-    policy_label, policy_conf = guard_model.predict(full_doc)
-    if policy_label in {"policy_violation", "abusive"} and float(policy_conf) >= 0.7:
-        base["generated"] = False
-        base["message"] = "Generated script failed safety guard; returning brief only."
-        return base
-
-    base.update({
-        "generated": True,
-        "title": str(generated.get("title") or f"{payload.brand_name} Script"),
-        "logline": str(generated.get("logline") or ""),
-        "scenes": list(generated.get("scenes") or []),
-        "full_script_document": full_doc,
-    })
-    return base
 
 
 # ---------------------------------------------------------------------------
@@ -520,7 +426,7 @@ def api_get_windowed_trends(domain_or_brand: str, window: str = "7d"):
     return get_trends_for_target(domain_or_brand=domain_or_brand, window=window, store_instance=store)
 
 
-@router.get("/api/models/cards")
+@router.get("/api/models/cards", dependencies=[Depends(require_admin)])
 def api_model_cards():
     """Return version, training data size, gold-set metrics, last trained, and limitations."""
     cards = classifier_registry.get_model_cards()
@@ -528,7 +434,7 @@ def api_model_cards():
     return cards
 
 
-@router.get("/api/models/review-queue")
+@router.get("/api/models/review-queue", dependencies=[Depends(require_admin)])
 def api_get_review_queue(status: str = "pending"):
     items = get_review_queue(status=status)
     return {"items": items, "count": len(items)}
@@ -539,7 +445,7 @@ class ReviewResolveRequest(BaseModel):
     annotator_id: str = "human_reviewer"
 
 
-@router.post("/api/models/review-queue/{item_id}")
+@router.post("/api/models/review-queue/{item_id}", dependencies=[Depends(require_admin)])
 def api_resolve_review_item(item_id: str, payload: ReviewResolveRequest):
     try:
         resolved = resolve_review_item(
@@ -554,12 +460,12 @@ def api_resolve_review_item(item_id: str, payload: ReviewResolveRequest):
     return {"status": resolved.get("status", "verified"), "item": resolved}
 
 
-@router.get("/api/models/drift")
+@router.get("/api/models/drift", dependencies=[Depends(require_admin)])
 def api_model_drift():
     return compute_daily_drift(log_mlflow=False)
 
 
-@router.post("/api/models/predict", dependencies=[Depends(guard_input_dependency)])
+@router.post("/api/models/predict", dependencies=[Depends(require_admin), Depends(guard_input_dependency)])
 def api_model_predict(payload: ModelPredictRequest):
     """Classify a single text item with confidence threshold and LLM fallback tagging."""
     task = payload.task.strip().lower()
@@ -641,7 +547,7 @@ def api_reset_preferences(brand_id: str, current_user: Optional[dict] = Depends(
     return reset_preferences(resolved_bid)
 
 
-@router.get("/api/system/status")
+@router.get("/api/system/status", dependencies=[Depends(require_admin)])
 def api_system_status():
     """Return storage backend, model versions, key presence (bool only), data counts per domain, and last collection time."""
     cards = classifier_registry.get_model_cards()
@@ -659,8 +565,6 @@ def api_system_status():
     keys_present = {
         "GROQ_API_KEY": bool(os.environ.get("GROQ_API_KEY", "").strip()),
         "APIFY_API_TOKEN": bool(os.environ.get("APIFY_API_TOKEN", "").strip()),
-        "FAL_API_KEY": bool(os.environ.get("FAL_API_KEY", "").strip()),
-        "REPLICATE_API_TOKEN": bool(os.environ.get("REPLICATE_API_TOKEN", "").strip()),
         "MONGODB_URI": bool(os.environ.get("MONGODB_URI", "").strip()),
     }
     domains_cfg = list(load_domains().keys())

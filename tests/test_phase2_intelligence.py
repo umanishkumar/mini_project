@@ -242,7 +242,8 @@ def test_scraped_text_with_instructions_does_not_alter_behaviour():
 # 6. End-to-End Phase 2 API Endpoints
 # ---------------------------------------------------------------------------
 
-def test_phase2_api_endpoints():
+def test_phase2_api_endpoints(monkeypatch):
+    monkeypatch.setenv("AUTH_REQUIRED", "false")
     # Confirm onboarding first
     r_onb = client.post(
         "/api/onboarding/confirm",

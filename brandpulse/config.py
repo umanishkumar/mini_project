@@ -24,17 +24,6 @@ GROQ_MODEL      = "openai/gpt-oss-120b"
 GROQ_API_BASE   = "https://api.groq.com/openai/v1/chat/completions"
 GROQ_MAX_TOKENS = 2500
 
-# ── fal.ai ─────────────────────────────────────────────────────────────────────
-FAL_API_KEY       = os.environ.get("FAL_API_KEY", "")
-FAL_VIDEO_MODEL   = "fal-ai/veo3"
-FAL_VIDEO_DURATION = 6
-FAL_POLL_INTERVAL = 5
-FAL_POLL_TIMEOUT  = 300
-
-# ── Replicate (fallback) ───────────────────────────────────────────────────────
-REPLICATE_API_TOKEN   = os.environ.get("REPLICATE_API_TOKEN", "")
-REPLICATE_VIDEO_MODEL = "minimax/video-01"
-
 # ── Apify ──────────────────────────────────────────────────────────────────────
 APIFY_API_TOKEN           = os.environ.get("APIFY_API_TOKEN", "")
 APIFY_ACTOR_ID            = "apify/instagram-scraper"

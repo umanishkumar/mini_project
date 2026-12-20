@@ -218,7 +218,8 @@ def test_auth_401_and_403_ownership(monkeypatch, tmp_path):
 # 4. System Status Endpoint
 # ---------------------------------------------------------------------------
 
-def test_system_status_endpoint():
+def test_system_status_endpoint(monkeypatch):
+    monkeypatch.setenv("AUTH_REQUIRED", "false")
     resp = client.get("/api/system/status")
     assert resp.status_code == 200
     data = resp.json()

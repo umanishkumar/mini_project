@@ -14,7 +14,7 @@ import time
 from pathlib import Path
 from typing import Any, Optional
 
-from fastapi import HTTPException, Request
+from fastapi import Depends, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field
 
 from storage.store import store
@@ -37,6 +37,12 @@ _TOKEN_TTL_SECONDS = 60 * 60 * 24 * 7  # 7 days
 
 def is_auth_required() -> bool:
     return os.environ.get("AUTH_REQUIRED", "true").strip().lower() not in {"0", "false", "no", "off"}
+
+
+def is_admin_email(email_or_username: str) -> bool:
+    raw = os.environ.get("ADMIN_EMAILS", "")
+    admins = {item.strip().lower() for item in raw.split(",") if item.strip()}
+    return (email_or_username or "").strip().lower() in admins
 
 
 def _jwt_secret() -> bytes:
@@ -63,6 +69,7 @@ def create_access_token(
     brand_id: str,
     brand_name: str,
     email_or_username: str,
+    is_admin: bool = False,
     ttl_seconds: int = _TOKEN_TTL_SECONDS,
 ) -> str:
     now = int(time.time())
@@ -74,6 +81,7 @@ def create_access_token(
                 "brand_id": brand_id,
                 "brand_name": brand_name,
                 "email_or_username": email_or_username,
+                "is_admin": bool(is_admin),
                 "iat": now,
                 "exp": now + ttl_seconds,
             },
@@ -125,6 +133,17 @@ def assert_brand_ownership(current_user: Optional[dict[str, Any]], target_brand_
             detail="Forbidden: you may only read or write your own brand's data.",
         )
     return user_brand_id
+
+
+def require_admin(current_user: Optional[dict[str, Any]] = Depends(get_current_user)) -> Optional[dict[str, Any]]:
+    if current_user is None:
+        return None
+    if not bool(current_user.get("is_admin")):
+        raise HTTPException(
+            status_code=403,
+            detail="Forbidden: admin access required.",
+        )
+    return current_user
 
 
 def make_brand_id(brand_name: str, username: str = "") -> str:
@@ -193,17 +212,20 @@ def signup_user(payload: SignupRequest) -> dict:
     users[key] = record
     _save_users(users)
     store.upsert_one("users", {"username_key": key}, record)
+    admin_flag = is_admin_email(key)
     token = create_access_token(
         username_key=key,
         brand_id=brand_id,
         brand_name=record["brand_name"],
         email_or_username=record["email_or_username"],
+        is_admin=admin_flag,
     )
     return {
         "status": "signed_up",
         "email_or_username": record["email_or_username"],
         "brand_name": record["brand_name"],
         "brand_id": brand_id,
+        "is_admin": admin_flag,
         "access_token": token,
         "token_type": "bearer",
     }
@@ -222,17 +244,20 @@ def login_user(payload: LoginRequest) -> dict:
         raise HTTPException(status_code=401, detail="Invalid username/email or password.")
 
     brand_id = user.get("brand_id") or make_brand_id(user["brand_name"], key)
+    admin_flag = is_admin_email(key)
     token = create_access_token(
         username_key=key,
         brand_id=brand_id,
         brand_name=user["brand_name"],
         email_or_username=user["email_or_username"],
+        is_admin=admin_flag,
     )
     return {
         "status": "logged_in",
         "email_or_username": user["email_or_username"],
         "brand_name": user["brand_name"],
         "brand_id": brand_id,
+        "is_admin": admin_flag,
         "access_token": token,
         "token_type": "bearer",
     }

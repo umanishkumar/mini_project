@@ -103,34 +103,6 @@ export const api = {
       }),
     }),
 
-  // Shoot-it-yourself Video Blueprint
-  generateVideoBlueprint: (idea, brand) =>
-    req('/video/blueprint', {
-      method: 'POST',
-      body: JSON.stringify({
-        idea,
-        brand,
-      }),
-    }),
-
-  // Automatic Video Generation — retained
-  startVideo: (idea, brand) =>
-    req('/video', {
-      method: 'POST',
-      body: JSON.stringify({
-        idea,
-        brand,
-      }),
-    }),
-
-  // Video Status
-  getVideoStatus: (jobId) =>
-    req(`/video/${encodeURIComponent(jobId)}`),
-
-  // Video Download
-  downloadUrl: (jobId) =>
-    `${BASE}/download/${encodeURIComponent(jobId)}`,
-
   // Guardrails & Opportunity Engine
   getGuardPolicy: () =>
     req('/guard/policy'),
@@ -179,17 +151,13 @@ export const api = {
   getDataStatus: (brandId) =>
     req(`/data/status${brandId ? `?brand_id=${encodeURIComponent(brandId)}` : ''}`),
 
+  getDataFreshness: (brandId) =>
+    req(`/data/freshness${brandId ? `?brand_id=${encodeURIComponent(brandId)}` : ''}`),
+
   runCollector: (brand) =>
     req('/collector/run', {
       method: 'POST',
       body: JSON.stringify(brand),
-    }),
-
-  // Direct Long-Form Script Studio (no full brand setup or trends required)
-  generateDirectScript: (payload) =>
-    req('/script/direct', {
-      method: 'POST',
-      body: JSON.stringify(payload),
     }),
 
   // Local Customer Auth

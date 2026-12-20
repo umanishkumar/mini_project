@@ -115,6 +115,7 @@ def test_review_queue_route_returns_422_and_drift_exposes_agreement(tmp_path, mo
     queue = tmp_path / "review_queue.jsonl"
     preds = tmp_path / "predictions.jsonl"
     verified = tmp_path / "verified_new.jsonl"
+    monkeypatch.setenv("AUTH_REQUIRED", "false")
     monkeypatch.setattr(monitoring, "REVIEW_QUEUE_LOG", queue)
     monkeypatch.setattr(monitoring, "PREDICTIONS_LOG", preds)
     monkeypatch.setattr(monitoring, "VERIFIED_NEW_LOG", verified)

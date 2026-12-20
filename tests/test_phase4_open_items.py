@@ -83,6 +83,7 @@ def test_missing_domain_inference_and_422_domain_required(monkeypatch):
     from ml.classifiers import ClassifierRegistry, DomainRequiredError
 
     reg = ClassifierRegistry(use_llm_api=False)
+    monkeypatch.setenv("AUTH_REQUIRED", "false")
     monkeypatch.delenv("GROQ_API_KEY", raising=False)
 
     # Infers tech_gadgets from text
@@ -112,6 +113,7 @@ def test_worker_missing_token_exits_and_snapshot_fallback(monkeypatch, tmp_path)
     import collector
     import worker
 
+    monkeypatch.setenv("AUTH_REQUIRED", "false")
     monkeypatch.delenv("APIFY_API_TOKEN", raising=False)
     assert worker.main(run_once=True) == 1
 
@@ -168,39 +170,128 @@ def test_cold_start_preferences_seeded_and_replaced(tmp_path):
     assert updated["preferences"]["tone"]["value"] == "witty"
 
 
-def test_direct_script_with_and_without_llm(monkeypatch):
+def test_studio_generate_direct_mode_replaces_legacy_script_endpoints(monkeypatch):
     import api
-    import phase2_routes
+    from creator_studio import routes as studio_routes
 
     client = TestClient(api.app)
+    monkeypatch.setenv("AUTH_REQUIRED", "false")
     monkeypatch.delenv("GROQ_API_KEY", raising=False)
-    monkeypatch.setattr(phase2_routes, "_call_groq_for_direct_script", lambda **kwargs: None)
-    r_no_key = client.post(
-        "/api/script/direct",
-        json={"brand_name": "BeanCo", "topic_or_brief": "Single-origin pour over coffee", "tone": "warm", "target_duration": "60s"},
+
+    r_fallback = client.post(
+        "/api/studio/generate",
+        json={"brand_id": "brand_beanco", "mode": "direct", "user_idea": "Single-origin pour over coffee"},
     )
-    assert r_no_key.status_code == 200
-    assert r_no_key.json()["generated"] is False
+    assert r_fallback.status_code == 200
+    assert r_fallback.json()["mode"] == "direct"
+    assert "script" in r_fallback.json()
 
     monkeypatch.setattr(
-        phase2_routes,
-        "_call_groq_for_direct_script",
-        lambda **kwargs: {
-            "title": "Pour Over Perfection",
-            "logline": "Brew cafe-grade coffee at home in 60 seconds.",
-            "scenes": [{"scene_number": 1, "visual": "Kettle pour", "dialogue": "Start with fresh beans.", "duration_sec": 15}],
-            "full_script_document": "Scene 1: Start with fresh beans.",
+        studio_routes,
+        "generate_and_verify_script",
+        lambda brief: {
+            "status": "generated",
+            "message": "ok",
+            "script": {
+                "hook": "Start with fresh beans.",
+                "script": "Scene 1: Pour hot water slowly over freshly ground coffee.",
+                "visual_scenes": ["Kettle pour"],
+                "voiceover": "Start with fresh beans.",
+                "on_screen_text": ["Pour Over Perfection"],
+                "cta": "Order fresh roast today",
+                "caption": "Brew cafe-grade coffee at home in 60 seconds.",
+                "hashtags": ["#PourOver", "#CoffeeLovers", "#MorningBrew"],
+            },
+            "verification_report": {"passed": True},
         },
     )
     r_ok = client.post(
-        "/api/script/direct",
-        json={"brand_name": "BeanCo", "topic_or_brief": "Single-origin pour over coffee", "tone": "warm", "target_duration": "60s"},
+        "/api/studio/generate",
+        json={"brand_id": "brand_beanco", "mode": "direct", "user_idea": "Single-origin pour over coffee"},
     )
     assert r_ok.status_code == 200
     data = r_ok.json()
-    assert data["generated"] is True
-    assert data["title"] == "Pour Over Perfection"
-    assert len(data["scenes"]) == 1
+    assert data["mode"] == "direct"
+    assert data["script"]["hook"] == "Start with fresh beans."
+
+    assert client.post("/api/script/direct", json={"topic_or_brief": "test"}).status_code in (404, 405)
+    assert client.post("/api/video/blueprint", json={"brand": {}, "idea": {}}).status_code in (404, 405)
+    assert client.post("/api/video", json={"brand": {}, "idea": {}}).status_code in (404, 405)
+
+
+def test_admin_role_enforcement_and_data_freshness(monkeypatch):
+    import api
+    from auth import decode_access_token
+
+    client = TestClient(api.app)
+    monkeypatch.setenv("AUTH_REQUIRED", "true")
+    monkeypatch.setenv("ADMIN_EMAILS", "admin@brandpulse.test")
+
+    # 1. Unauthenticated requests get 401
+    for method, path in (
+        ("GET", "/api/data/status"),
+        ("GET", "/api/data/freshness"),
+        ("GET", "/api/system/status"),
+        ("GET", "/api/models/cards"),
+        ("GET", "/api/models/review-queue"),
+        ("GET", "/api/models/drift"),
+        ("POST", "/api/collector/run"),
+    ):
+        resp = client.get(path) if method == "GET" else client.post(path, json={"name": "TestBrand"})
+        assert resp.status_code == 401, f"Expected 401 for {method} {path}, got {resp.status_code}"
+
+    # 2. Normal user gets is_admin=False, 403 on admin routes, 200 on /api/data/freshness
+    r_user = client.post(
+        "/api/auth/signup",
+        json={"email_or_username": "user@brandpulse.test", "password": "password123", "brand_name": "UserBrand"},
+    )
+    assert r_user.status_code == 200
+    user_data = r_user.json()
+    assert user_data["is_admin"] is False
+    assert decode_access_token(user_data["access_token"])["is_admin"] is False
+
+    user_headers = {"Authorization": f"Bearer {user_data['access_token']}"}
+    assert client.get("/api/data/freshness", headers=user_headers).status_code == 200
+    freshness = client.get("/api/data/freshness", headers=user_headers).json()
+    assert set(freshness.keys()) == {"sample_size", "newest_post_date", "last_refresh"}
+
+    for method, path in (
+        ("GET", "/api/data/status"),
+        ("GET", "/api/system/status"),
+        ("GET", "/api/models/cards"),
+        ("GET", "/api/models/review-queue"),
+        ("GET", "/api/models/drift"),
+        ("POST", "/api/models/predict"),
+        ("POST", "/api/collector/run"),
+    ):
+        if method == "GET":
+            resp = client.get(path, headers=user_headers)
+        elif path == "/api/models/predict":
+            resp = client.post(path, json={"task": "sentiment", "text": "Great product!"}, headers=user_headers)
+        else:
+            resp = client.post(path, json={"name": "UserBrand"}, headers=user_headers)
+        assert resp.status_code == 403, f"Expected 403 for non-admin on {method} {path}, got {resp.status_code}"
+
+    # 3. Admin user gets is_admin=True in login and JWT, and 200 on admin routes
+    r_admin_signup = client.post(
+        "/api/auth/signup",
+        json={"email_or_username": "admin@brandpulse.test", "password": "password123", "brand_name": "AdminBrand"},
+    )
+    assert r_admin_signup.status_code == 200
+    r_admin_login = client.post(
+        "/api/auth/login",
+        json={"email_or_username": "admin@brandpulse.test", "password": "password123"},
+    )
+    assert r_admin_login.status_code == 200
+    admin_data = r_admin_login.json()
+    assert admin_data["is_admin"] is True
+    assert decode_access_token(admin_data["access_token"])["is_admin"] is True
+
+    admin_headers = {"Authorization": f"Bearer {admin_data['access_token']}"}
+    assert client.get("/api/data/status", headers=admin_headers).status_code == 200
+    assert client.get("/api/system/status", headers=admin_headers).status_code == 200
+    assert client.get("/api/models/cards", headers=admin_headers).status_code == 200
+    assert client.get("/api/models/drift", headers=admin_headers).status_code == 200
 
 
 def test_guard_independent_eval_recall_and_zero_false_blocks():

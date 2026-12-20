@@ -312,22 +312,16 @@ cd Brandpulse
 
 # 🐍 Backend Setup
 
-Navigate to the backend directory:
+From the repository root, create a Python virtual environment:
 
 ```powershell
-cd brandpulse
-```
-
-Create a Python virtual environment:
-
-```powershell
-python -m venv venv
+python -m venv .venv
 ```
 
 Activate it:
 
 ```powershell
-.\venv\Scripts\Activate.ps1
+.\.venv\Scripts\Activate.ps1
 ```
 
 Install the required Python packages:
@@ -340,10 +334,11 @@ pip install -r requirements.txt
 
 ## ▶️ Start the Backend
 
-Run FastAPI with Uvicorn:
+Run FastAPI with Uvicorn from `brandpulse/`:
 
 ```powershell
-python -m uvicorn api:app --host 0.0.0.0 --port 8000 --reload
+cd brandpulse
+python -m uvicorn api:app --host 127.0.0.1 --port 8000 --reload
 ```
 
 The backend will be available at:

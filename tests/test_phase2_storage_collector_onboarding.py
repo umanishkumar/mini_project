@@ -223,7 +223,8 @@ def test_onboarding_30_labelled_descriptions(brand_name, description, expected_i
     assert dna["goals"]
 
 
-def test_onboarding_and_data_status_endpoints():
+def test_onboarding_and_data_status_endpoints(monkeypatch):
+    monkeypatch.setenv("AUTH_REQUIRED", "false")
     r_ext = client.post(
         "/api/onboarding/extract",
         json={

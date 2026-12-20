@@ -1266,16 +1266,20 @@ export default function App() {
     setLoadingVideo(true)
 
     try {
-      const result = await api.generateVideoBlueprint(idea, brand)
+      const result = await api.studioGenerate({
+        brand_id: brand?.brand_id || brand?.name || 'default',
+        mode: 'direct',
+        user_idea: idea?.concept || idea?.title || '',
+      })
 
-      if (!result?.blueprint) {
-        throw new Error('The production blueprint was empty.')
+      if (!result?.script) {
+        throw new Error('The production script was empty.')
       }
 
-      setVideoBlueprint(result.blueprint)
+      setVideoBlueprint(result.script)
       setStep(4)
 
-      showToast('Your Reel production blueprint is ready.')
+      showToast('Your Reel production script is ready.')
     } catch (e) {
       showToast(
         e.message || 'Failed to prepare your production blueprint',

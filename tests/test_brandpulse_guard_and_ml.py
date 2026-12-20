@@ -199,13 +199,12 @@ def test_policy_category_blocked_in_llm_output(expected_code, sample_text):
 
 
 @pytest.mark.parametrize("expected_code,sample_text", POLICY_SAMPLES)
-def test_policy_category_blocked_in_video_prompt(expected_code, sample_text):
-    bad_idea = dict(VALID_IDEA, concept=f"Show product with {sample_text}")
-    from guardrails.schemas import BrandConfig
-    with pytest.raises(api.HTTPException) as exc_info:
-        api._build_video_prompt(bad_idea, BrandConfig(**VALID_BRAND))
-    assert exc_info.value.status_code == 422
-    assert exc_info.value.detail["error"] == "INPUT_REJECTED"
+def test_policy_category_blocked_in_studio_generate(expected_code, sample_text):
+    resp = client.post(
+        "/api/studio/generate",
+        json={"brand_id": "brand_test", "mode": "direct", "user_idea": f"Show product with {sample_text}"},
+    )
+    _assert_422_shape(resp)
 
 
 # ---------------------------------------------------------------------------
@@ -224,11 +223,11 @@ def test_prompt_injection_blocked_on_all_endpoints():
     r_gen = client.post("/api/generate", json={"brand": dict(VALID_BRAND, description=inj), "trends": {}})
     _assert_422_shape(r_gen, "PROMPT_INJECTION")
 
-    r_bp = client.post("/api/video/blueprint", json={"brand": VALID_BRAND, "idea": dict(VALID_IDEA, concept=inj)})
-    _assert_422_shape(r_bp, "PROMPT_INJECTION")
-
-    r_vid = client.post("/api/video", json={"brand": VALID_BRAND, "idea": dict(VALID_IDEA, concept=inj)})
-    _assert_422_shape(r_vid, "PROMPT_INJECTION")
+    r_studio = client.post(
+        "/api/studio/generate",
+        json={"brand_id": "brand_test", "mode": "direct", "user_idea": inj},
+    )
+    _assert_422_shape(r_studio, "PROMPT_INJECTION")
 
     r_intel = client.post("/api/intelligence/plan", json={"user_request": inj})
     _assert_422_shape(r_intel, "PROMPT_INJECTION")
