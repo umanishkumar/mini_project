@@ -1,0 +1,3313 @@
+{
+ "openapi": "3.1.0",
+ "info": {
+  "title": "BrandPulse API",
+  "version": "5.0.0"
+ },
+ "paths": {
+  "/api/intelligence/plan": {
+   "post": {
+    "tags": [
+     "BrandPulse Intelligence"
+    ],
+    "summary": "Create Intelligence Plan",
+    "description": "Interpret any supported user objective and return\na validated research plan.",
+    "operationId": "create_intelligence_plan_api_intelligence_plan_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/IntelligenceRequestSchema"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/IntelligencePlan"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/guard/policy": {
+   "get": {
+    "tags": [
+     "BrandPulse Intelligence Layer"
+    ],
+    "summary": "Guard Policy",
+    "operationId": "guard_policy_api_guard_policy_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/guard/status": {
+   "get": {
+    "tags": [
+     "BrandPulse Intelligence Layer"
+    ],
+    "summary": "Guard Status",
+    "operationId": "guard_status_api_guard_status_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/guard/check": {
+   "post": {
+    "tags": [
+     "BrandPulse Intelligence Layer"
+    ],
+    "summary": "Guard Check",
+    "operationId": "guard_check_api_guard_check_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/GuardCheckRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/auth/signup": {
+   "post": {
+    "tags": [
+     "BrandPulse Intelligence Layer"
+    ],
+    "summary": "Auth Signup",
+    "operationId": "auth_signup_api_auth_signup_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/SignupRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/auth/login": {
+   "post": {
+    "tags": [
+     "BrandPulse Intelligence Layer"
+    ],
+    "summary": "Auth Login",
+    "operationId": "auth_login_api_auth_login_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/LoginRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/feedback": {
+   "post": {
+    "tags": [
+     "BrandPulse Intelligence Layer"
+    ],
+    "summary": "Submit Feedback",
+    "operationId": "submit_feedback_api_feedback_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/FeedbackRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/model/weights": {
+   "get": {
+    "tags": [
+     "BrandPulse Intelligence Layer"
+    ],
+    "summary": "Get Model Weights",
+    "operationId": "get_model_weights_api_model_weights_get",
+    "parameters": [
+     {
+      "name": "brand_name",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Brand Name"
+      }
+     },
+     {
+      "name": "brand_id",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Brand Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/onboarding/extract": {
+   "post": {
+    "tags": [
+     "BrandPulse Intelligence Layer"
+    ],
+    "summary": "Onboarding Extract",
+    "operationId": "onboarding_extract_api_onboarding_extract_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/OnboardingExtractRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/onboarding/confirm": {
+   "post": {
+    "tags": [
+     "BrandPulse Intelligence Layer"
+    ],
+    "summary": "Onboarding Confirm",
+    "operationId": "onboarding_confirm_api_onboarding_confirm_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/OnboardingConfirmRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/data/status": {
+   "get": {
+    "tags": [
+     "BrandPulse Intelligence Layer"
+    ],
+    "summary": "Data Status",
+    "operationId": "data_status_api_data_status_get",
+    "parameters": [
+     {
+      "name": "brand_id",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Brand Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/collector/run": {
+   "post": {
+    "tags": [
+     "BrandPulse Intelligence Layer"
+    ],
+    "summary": "Run Collector Now",
+    "operationId": "run_collector_now_api_collector_run_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CollectorRunRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/script/direct": {
+   "post": {
+    "tags": [
+     "BrandPulse Intelligence Layer"
+    ],
+    "summary": "Generate Direct Script",
+    "operationId": "generate_direct_script_api_script_direct_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/DirectScriptRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/domains": {
+   "get": {
+    "tags": [
+     "BrandPulse Intelligence Layer"
+    ],
+    "summary": "List Domains",
+    "description": "Return the 5 supported domains + Other, indicating whether trained models exist.",
+    "operationId": "list_domains_api_domains_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/competitors/discover": {
+   "post": {
+    "tags": [
+     "BrandPulse Intelligence Layer"
+    ],
+    "summary": "Api Discover Competitors",
+    "description": "Discover potential competitors for a confirmed brand profile, ranked strictly by relevance.",
+    "operationId": "api_discover_competitors_api_competitors_discover_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CompetitorDiscoverRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/competitors/confirm": {
+   "post": {
+    "tags": [
+     "BrandPulse Intelligence Layer"
+    ],
+    "summary": "Api Confirm Competitor",
+    "description": "Confirm, reject, or manually add a competitor; run deep analysis only on confirmed ones.",
+    "operationId": "api_confirm_competitor_api_competitors_confirm_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CompetitorConfirmRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/competitors": {
+   "get": {
+    "tags": [
+     "BrandPulse Intelligence Layer"
+    ],
+    "summary": "Api List Competitors",
+    "description": "List confirmed and rejected competitors for a brand.",
+    "operationId": "api_list_competitors_api_competitors_get",
+    "parameters": [
+     {
+      "name": "brand_id",
+      "in": "query",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Brand Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/trends/serve-refresh": {
+   "post": {
+    "tags": [
+     "BrandPulse Intelligence Layer"
+    ],
+    "summary": "Api Serve Then Refresh",
+    "description": "Serve cached domain/brand pool immediately, then refresh in background without blocking.",
+    "operationId": "api_serve_then_refresh_api_trends_serve_refresh_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ServeRefreshRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/trends/refresh-status/{brand_id}": {
+   "get": {
+    "tags": [
+     "BrandPulse Intelligence Layer"
+    ],
+    "summary": "Api Refresh Status",
+    "operationId": "api_refresh_status_api_trends_refresh_status__brand_id__get",
+    "parameters": [
+     {
+      "name": "brand_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Brand Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/trends/{domain_or_brand}": {
+   "get": {
+    "tags": [
+     "BrandPulse Intelligence Layer"
+    ],
+    "summary": "Api Get Windowed Trends",
+    "description": "Return windowed (24h/3d/7d/30d) topic trends with independent sentiment and confidence.",
+    "operationId": "api_get_windowed_trends_api_trends__domain_or_brand__get",
+    "parameters": [
+     {
+      "name": "domain_or_brand",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Domain Or Brand"
+      }
+     },
+     {
+      "name": "window",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string",
+       "default": "7d",
+       "title": "Window"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/models/cards": {
+   "get": {
+    "tags": [
+     "BrandPulse Intelligence Layer"
+    ],
+    "summary": "Api Model Cards",
+    "description": "Return version, training data size, gold-set metrics, last trained, and limitations.",
+    "operationId": "api_model_cards_api_models_cards_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/models/review-queue": {
+   "get": {
+    "tags": [
+     "BrandPulse Intelligence Layer"
+    ],
+    "summary": "Api Get Review Queue",
+    "operationId": "api_get_review_queue_api_models_review_queue_get",
+    "parameters": [
+     {
+      "name": "status",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string",
+       "default": "pending",
+       "title": "Status"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/models/review-queue/{item_id}": {
+   "post": {
+    "tags": [
+     "BrandPulse Intelligence Layer"
+    ],
+    "summary": "Api Resolve Review Item",
+    "operationId": "api_resolve_review_item_api_models_review_queue__item_id__post",
+    "parameters": [
+     {
+      "name": "item_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Item Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ReviewResolveRequest"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/models/drift": {
+   "get": {
+    "tags": [
+     "BrandPulse Intelligence Layer"
+    ],
+    "summary": "Api Model Drift",
+    "operationId": "api_model_drift_api_models_drift_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/models/predict": {
+   "post": {
+    "tags": [
+     "BrandPulse Intelligence Layer"
+    ],
+    "summary": "Api Model Predict",
+    "description": "Classify a single text item with confidence threshold and LLM fallback tagging.",
+    "operationId": "api_model_predict_api_models_predict_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ModelPredictRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/hooks/performance": {
+   "get": {
+    "tags": [
+     "BrandPulse Intelligence Layer"
+    ],
+    "summary": "Api Hook Performance",
+    "description": "Within-account percentile-normalized engagement per hook type (association only, n>=30).",
+    "operationId": "api_hook_performance_api_hooks_performance_get",
+    "parameters": [
+     {
+      "name": "domain",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Domain"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/preferences/{brand_id}": {
+   "get": {
+    "tags": [
+     "BrandPulse Intelligence Layer"
+    ],
+    "summary": "Api Get Preferences",
+    "description": "View a brand's preference profile (tone, length, humour, hook_style, formats, topics).",
+    "operationId": "api_get_preferences_api_preferences__brand_id__get",
+    "parameters": [
+     {
+      "name": "brand_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Brand Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "put": {
+    "tags": [
+     "BrandPulse Intelligence Layer"
+    ],
+    "summary": "Api Edit Preferences",
+    "description": "User-confirmed edit of brand preference profile.",
+    "operationId": "api_edit_preferences_api_preferences__brand_id__put",
+    "parameters": [
+     {
+      "name": "brand_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Brand Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/PreferenceEditRequest"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/preferences/{brand_id}/signal": {
+   "post": {
+    "tags": [
+     "BrandPulse Intelligence Layer"
+    ],
+    "summary": "Api Record Preference Signal",
+    "description": "Record an implicit/explicit signal; promotes only after repeated signals or user confirmation.",
+    "operationId": "api_record_preference_signal_api_preferences__brand_id__signal_post",
+    "parameters": [
+     {
+      "name": "brand_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Brand Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/PreferenceSignalRequest"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/preferences/{brand_id}/reset": {
+   "post": {
+    "tags": [
+     "BrandPulse Intelligence Layer"
+    ],
+    "summary": "Api Reset Preferences",
+    "description": "Reset a brand's preference profile back to clean defaults.",
+    "operationId": "api_reset_preferences_api_preferences__brand_id__reset_post",
+    "parameters": [
+     {
+      "name": "brand_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Brand Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/system/status": {
+   "get": {
+    "tags": [
+     "BrandPulse Intelligence Layer"
+    ],
+    "summary": "Api System Status",
+    "description": "Return storage backend, model versions, key presence (bool only), data counts per domain, and last collection time.",
+    "operationId": "api_system_status_api_system_status_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/evaluation/replay": {
+   "get": {
+    "tags": [
+     "BrandPulse Intelligence Layer"
+    ],
+    "summary": "Api Offline Replay Evaluation",
+    "description": "Offline replay of logged + simulated feedback reporting Approval Rate & NDCG@5 before vs after.",
+    "operationId": "api_offline_replay_evaluation_api_evaluation_replay_get",
+    "parameters": [
+     {
+      "name": "k",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "default": 5,
+       "title": "K"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/studio/generate": {
+   "post": {
+    "tags": [
+     "Creator Studio"
+    ],
+    "summary": "Api Studio Generate",
+    "operationId": "api_studio_generate_api_studio_generate_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/StudioGenerateRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/studio/scripts": {
+   "get": {
+    "tags": [
+     "Creator Studio"
+    ],
+    "summary": "Api Studio List Scripts",
+    "operationId": "api_studio_list_scripts_api_studio_scripts_get",
+    "parameters": [
+     {
+      "name": "brand_id",
+      "in": "query",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Brand Id"
+      }
+     },
+     {
+      "name": "campaign",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Campaign"
+      }
+     },
+     {
+      "name": "content_status",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Content Status"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/studio/scripts/{script_id}": {
+   "get": {
+    "tags": [
+     "Creator Studio"
+    ],
+    "summary": "Api Studio Get Script",
+    "operationId": "api_studio_get_script_api_studio_scripts__script_id__get",
+    "parameters": [
+     {
+      "name": "script_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Script Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "put": {
+    "tags": [
+     "Creator Studio"
+    ],
+    "summary": "Api Studio Update Script",
+    "operationId": "api_studio_update_script_api_studio_scripts__script_id__put",
+    "parameters": [
+     {
+      "name": "script_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Script Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/StudioScriptUpdateRequest"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/studio/feedback": {
+   "post": {
+    "tags": [
+     "Creator Studio"
+    ],
+    "summary": "Api Studio Feedback",
+    "operationId": "api_studio_feedback_api_studio_feedback_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/StudioFeedbackRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/brand": {
+   "post": {
+    "summary": "Save Brand",
+    "operationId": "save_brand_api_brand_post",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/BrandConfig"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "get": {
+    "summary": "Get Brand",
+    "operationId": "get_brand_api_brand_get",
+    "parameters": [
+     {
+      "name": "brand_id",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Brand Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/trends": {
+   "post": {
+    "summary": "Get Trends",
+    "description": "Fetch, filter, summarize, and persist relevant live trends.",
+    "operationId": "get_trends_api_trends_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/BrandConfig"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/generate": {
+   "post": {
+    "summary": "Generate Ideas",
+    "description": "Generate valuable, original marketing ideas using Groq.\n\nIndependent creative reasoning is the priority.\nCurrent Apify trends are optional secondary inspiration.\nThe number of ideas is flexible; three is not a fixed limit.",
+    "operationId": "generate_ideas_api_generate_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/GenerateRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/video": {
+   "post": {
+    "summary": "Start Video Generation",
+    "description": "Video generation is out of scope in Phase 2; returns 501 after input guardrails.",
+    "operationId": "start_video_generation_api_video_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/VideoRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/video/blueprint": {
+   "post": {
+    "summary": "Generate Video Blueprint",
+    "description": "Universal BrandPulse content production blueprint generator.\n\n- Understands different marketing content types.\n- Separates content objective from publishing format.\n- Adapts production instructions dynamically.\n- Preserves the existing frontend JSON contract.\n- Repairs malformed or incomplete JSON.\n- Handles Groq HTTP 429 separately.\n- Does not modify the global Groq helper or AI Idea Generation.",
+    "operationId": "generate_video_blueprint_api_video_blueprint_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/VideoRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/video/{job_id}": {
+   "get": {
+    "summary": "Get Video Status",
+    "operationId": "get_video_status_api_video__job_id__get",
+    "parameters": [
+     {
+      "name": "job_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Job Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/download/{job_id}": {
+   "get": {
+    "summary": "Download Video",
+    "operationId": "download_video_api_download__job_id__get",
+    "parameters": [
+     {
+      "name": "job_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Job Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/": {
+   "get": {
+    "summary": "Root",
+    "operationId": "root__get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/health": {
+   "get": {
+    "summary": "Health",
+    "operationId": "health_api_health_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ "components": {
+  "schemas": {
+   "BrandConfig": {
+    "properties": {
+     "brand_id": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 80
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Brand Id"
+     },
+     "name": {
+      "type": "string",
+      "maxLength": 60,
+      "minLength": 2,
+      "title": "Name"
+     },
+     "tone": {
+      "type": "string",
+      "title": "Tone"
+     },
+     "industry": {
+      "type": "string",
+      "title": "Industry",
+      "default": "Other"
+     },
+     "audience": {
+      "type": "string",
+      "maxLength": 200,
+      "minLength": 5,
+      "title": "Audience"
+     },
+     "description": {
+      "type": "string",
+      "maxLength": 800,
+      "minLength": 20,
+      "title": "Description"
+     },
+     "hashtags": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "maxItems": 10,
+      "title": "Hashtags"
+     },
+     "competitors": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "maxItems": 8,
+      "title": "Competitors"
+     }
+    },
+    "type": "object",
+    "required": [
+     "name",
+     "tone",
+     "audience",
+     "description"
+    ],
+    "title": "BrandConfig"
+   },
+   "CollectorRunRequest": {
+    "properties": {
+     "brand_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Brand Id"
+     },
+     "name": {
+      "type": "string",
+      "title": "Name"
+     },
+     "hashtags": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "title": "Hashtags",
+      "default": []
+     }
+    },
+    "type": "object",
+    "required": [
+     "name"
+    ],
+    "title": "CollectorRunRequest"
+   },
+   "CompetitorConfirmRequest": {
+    "properties": {
+     "brand_id": {
+      "type": "string",
+      "title": "Brand Id"
+     },
+     "handle": {
+      "type": "string",
+      "title": "Handle"
+     },
+     "action": {
+      "type": "string",
+      "title": "Action",
+      "default": "confirm"
+     },
+     "niche": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Niche"
+     },
+     "profile_link": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Profile Link"
+     },
+     "main_content_themes": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "title": "Main Content Themes",
+      "default": []
+     },
+     "observable_content_patterns": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "title": "Observable Content Patterns",
+      "default": []
+     },
+     "public_engagement_indicators": {
+      "additionalProperties": true,
+      "type": "object",
+      "title": "Public Engagement Indicators",
+      "default": {}
+     },
+     "relevance_score": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Relevance Score"
+     },
+     "relevance_breakdown": {
+      "additionalProperties": true,
+      "type": "object",
+      "title": "Relevance Breakdown",
+      "default": {}
+     },
+     "why_relevant": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Why Relevant"
+     },
+     "posts": {
+      "items": {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      "type": "array",
+      "title": "Posts",
+      "default": []
+     }
+    },
+    "type": "object",
+    "required": [
+     "brand_id",
+     "handle"
+    ],
+    "title": "CompetitorConfirmRequest"
+   },
+   "CompetitorDiscoverRequest": {
+    "properties": {
+     "brand_id": {
+      "type": "string",
+      "title": "Brand Id"
+     }
+    },
+    "type": "object",
+    "required": [
+     "brand_id"
+    ],
+    "title": "CompetitorDiscoverRequest"
+   },
+   "DirectScriptRequest": {
+    "properties": {
+     "brand_name": {
+      "type": "string",
+      "title": "Brand Name",
+      "default": "Brand"
+     },
+     "tone": {
+      "type": "string",
+      "title": "Tone",
+      "default": "Bold, Gen-Z"
+     },
+     "topic_or_brief": {
+      "type": "string",
+      "title": "Topic Or Brief"
+     },
+     "target_duration": {
+      "type": "string",
+      "title": "Target Duration",
+      "default": "3-5 min"
+     }
+    },
+    "type": "object",
+    "required": [
+     "topic_or_brief"
+    ],
+    "title": "DirectScriptRequest"
+   },
+   "FeedbackRequest": {
+    "properties": {
+     "idea_id": {
+      "type": "string",
+      "title": "Idea Id"
+     },
+     "topic_id": {
+      "type": "string",
+      "title": "Topic Id",
+      "default": "general"
+     },
+     "action": {
+      "type": "string",
+      "title": "Action"
+     },
+     "brand_name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Brand Name"
+     },
+     "brand_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Brand Id"
+     },
+     "momentum": {
+      "type": "number",
+      "title": "Momentum",
+      "default": 0.5
+     },
+     "fit": {
+      "type": "number",
+      "title": "Fit",
+      "default": 0.5
+     },
+     "whitespace": {
+      "type": "number",
+      "title": "Whitespace",
+      "default": 0.5
+     }
+    },
+    "type": "object",
+    "required": [
+     "idea_id",
+     "action"
+    ],
+    "title": "FeedbackRequest"
+   },
+   "GenerateRequest": {
+    "properties": {
+     "brand": {
+      "$ref": "#/components/schemas/BrandConfig"
+     },
+     "trends": {
+      "$ref": "#/components/schemas/TrendsPayload"
+     },
+     "exclude_titles": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "maxItems": 25,
+      "title": "Exclude Titles"
+     },
+     "creative_angle": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 120
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Creative Angle"
+     }
+    },
+    "type": "object",
+    "required": [
+     "brand"
+    ],
+    "title": "GenerateRequest"
+   },
+   "GuardCheckRequest": {
+    "properties": {
+     "text": {
+      "type": "string",
+      "title": "Text"
+     }
+    },
+    "type": "object",
+    "required": [
+     "text"
+    ],
+    "title": "GuardCheckRequest"
+   },
+   "HTTPValidationError": {
+    "properties": {
+     "detail": {
+      "items": {
+       "$ref": "#/components/schemas/ValidationError"
+      },
+      "type": "array",
+      "title": "Detail"
+     }
+    },
+    "type": "object",
+    "title": "HTTPValidationError"
+   },
+   "IdeaPayload": {
+    "properties": {
+     "id": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 80
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Id"
+     },
+     "title": {
+      "type": "string",
+      "maxLength": 160,
+      "title": "Title",
+      "default": ""
+     },
+     "hook": {
+      "type": "string",
+      "maxLength": 240,
+      "title": "Hook",
+      "default": ""
+     },
+     "concept": {
+      "type": "string",
+      "maxLength": 800,
+      "title": "Concept",
+      "default": ""
+     },
+     "format": {
+      "type": "string",
+      "maxLength": 80,
+      "title": "Format",
+      "default": ""
+     },
+     "tone": {
+      "type": "string",
+      "maxLength": 80,
+      "title": "Tone",
+      "default": ""
+     },
+     "visual_direction": {
+      "type": "string",
+      "maxLength": 600,
+      "title": "Visual Direction",
+      "default": ""
+     },
+     "image_prompt": {
+      "type": "string",
+      "maxLength": 600,
+      "title": "Image Prompt",
+      "default": ""
+     },
+     "caption": {
+      "type": "string",
+      "maxLength": 300,
+      "title": "Caption",
+      "default": ""
+     },
+     "hashtags": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "maxItems": 10,
+      "title": "Hashtags"
+     },
+     "why_it_fits": {
+      "type": "string",
+      "maxLength": 400,
+      "title": "Why It Fits",
+      "default": ""
+     },
+     "topic_id": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 64
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Topic Id"
+     },
+     "source": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 40
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Source"
+     }
+    },
+    "type": "object",
+    "title": "IdeaPayload"
+   },
+   "IntelligencePlan": {
+    "properties": {
+     "status": {
+      "type": "string",
+      "const": "success",
+      "title": "Status",
+      "default": "success"
+     },
+     "evidence_status": {
+      "type": "string",
+      "const": "not_collected",
+      "title": "Evidence Status",
+      "default": "not_collected"
+     },
+     "intent": {
+      "$ref": "#/components/schemas/Intent"
+     },
+     "research_plan": {
+      "additionalProperties": true,
+      "type": "object",
+      "title": "Research Plan"
+     },
+     "strategy_direction": {
+      "items": {
+       "$ref": "#/components/schemas/StrategyDirection"
+      },
+      "type": "array",
+      "title": "Strategy Direction"
+     },
+     "recommended_deliverables": {
+      "items": {
+       "$ref": "#/components/schemas/RecommendedDeliverable"
+      },
+      "type": "array",
+      "title": "Recommended Deliverables"
+     },
+     "execution_tools": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "title": "Execution Tools"
+     },
+     "requires_clarification": {
+      "type": "boolean",
+      "title": "Requires Clarification",
+      "default": false
+     },
+     "clarification_question": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Clarification Question"
+     },
+     "notes": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "title": "Notes"
+     }
+    },
+    "type": "object",
+    "required": [
+     "intent",
+     "research_plan"
+    ],
+    "title": "IntelligencePlan"
+   },
+   "IntelligenceRequestSchema": {
+    "properties": {
+     "user_request": {
+      "type": "string",
+      "maxLength": 2000,
+      "minLength": 15,
+      "title": "User Request"
+     },
+     "brand_context": {
+      "additionalProperties": true,
+      "type": "object",
+      "title": "Brand Context"
+     },
+     "preferred_channels": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "maxItems": 12,
+      "title": "Preferred Channels"
+     },
+     "constraints": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "maxItems": 20,
+      "title": "Constraints"
+     },
+     "original_user_request": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 2000
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Original User Request"
+     },
+     "clarification_response": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 2000
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Clarification Response"
+     }
+    },
+    "type": "object",
+    "required": [
+     "user_request"
+    ],
+    "title": "IntelligenceRequestSchema"
+   },
+   "Intent": {
+    "properties": {
+     "objective": {
+      "type": "string",
+      "title": "Objective"
+     },
+     "business_type": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Business Type"
+     },
+     "product_or_service": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Product Or Service"
+     },
+     "audience": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Audience"
+     },
+     "stakeholder_groups": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "title": "Stakeholder Groups"
+     },
+     "geography": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Geography"
+     },
+     "budget": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Budget"
+     },
+     "timeframe": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Timeframe"
+     },
+     "confidence": {
+      "type": "number",
+      "maximum": 1.0,
+      "minimum": 0.0,
+      "title": "Confidence"
+     },
+     "missing_information": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "title": "Missing Information"
+     }
+    },
+    "type": "object",
+    "required": [
+     "objective",
+     "confidence"
+    ],
+    "title": "Intent"
+   },
+   "LoginRequest": {
+    "properties": {
+     "email_or_username": {
+      "type": "string",
+      "maxLength": 80,
+      "minLength": 3,
+      "title": "Email Or Username"
+     },
+     "password": {
+      "type": "string",
+      "maxLength": 100,
+      "minLength": 4,
+      "title": "Password"
+     }
+    },
+    "type": "object",
+    "required": [
+     "email_or_username",
+     "password"
+    ],
+    "title": "LoginRequest"
+   },
+   "ModelPredictRequest": {
+    "properties": {
+     "text": {
+      "type": "string",
+      "title": "Text"
+     },
+     "task": {
+      "type": "string",
+      "title": "Task",
+      "default": "sentiment"
+     },
+     "domain": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Domain"
+     },
+     "media_type": {
+      "type": "string",
+      "title": "Media Type",
+      "default": "UNKNOWN"
+     }
+    },
+    "type": "object",
+    "required": [
+     "text"
+    ],
+    "title": "ModelPredictRequest"
+   },
+   "OnboardingConfirmRequest": {
+    "properties": {
+     "brand_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Brand Id"
+     },
+     "brand_name": {
+      "type": "string",
+      "title": "Brand Name"
+     },
+     "industry": {
+      "type": "string",
+      "title": "Industry",
+      "default": "Other"
+     },
+     "subcategory": {
+      "type": "string",
+      "title": "Subcategory",
+      "default": ""
+     },
+     "products": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "title": "Products",
+      "default": []
+     },
+     "audience": {
+      "type": "string",
+      "title": "Audience",
+      "default": ""
+     },
+     "market": {
+      "type": "string",
+      "title": "Market",
+      "default": "India"
+     },
+     "niche": {
+      "type": "string",
+      "title": "Niche",
+      "default": ""
+     },
+     "tone": {
+      "type": "string",
+      "title": "Tone",
+      "default": "Bold, Gen-Z"
+     },
+     "goals": {
+      "type": "string",
+      "title": "Goals",
+      "default": "Awareness and community growth"
+     },
+     "competitors": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "title": "Competitors",
+      "default": []
+     },
+     "hashtags": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "title": "Hashtags",
+      "default": []
+     },
+     "description": {
+      "type": "string",
+      "title": "Description",
+      "default": ""
+     }
+    },
+    "type": "object",
+    "required": [
+     "brand_name"
+    ],
+    "title": "OnboardingConfirmRequest"
+   },
+   "OnboardingExtractRequest": {
+    "properties": {
+     "brand_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Brand Id"
+     },
+     "brand_name": {
+      "type": "string",
+      "title": "Brand Name"
+     },
+     "description": {
+      "type": "string",
+      "title": "Description"
+     }
+    },
+    "type": "object",
+    "required": [
+     "brand_name",
+     "description"
+    ],
+    "title": "OnboardingExtractRequest"
+   },
+   "OpportunityPayload": {
+    "properties": {
+     "topic_id": {
+      "type": "string",
+      "maxLength": 64,
+      "title": "Topic Id",
+      "default": ""
+     },
+     "label": {
+      "type": "string",
+      "maxLength": 120,
+      "title": "Label",
+      "default": ""
+     },
+     "momentum": {
+      "type": "number",
+      "maximum": 1.0,
+      "minimum": 0.0,
+      "title": "Momentum",
+      "default": 0.0
+     },
+     "fit": {
+      "type": "number",
+      "maximum": 1.0,
+      "minimum": 0.0,
+      "title": "Fit",
+      "default": 0.0
+     },
+     "whitespace": {
+      "type": "number",
+      "maximum": 1.0,
+      "minimum": 0.0,
+      "title": "Whitespace",
+      "default": 0.0
+     },
+     "opportunity": {
+      "type": "number",
+      "maximum": 1.0,
+      "minimum": 0.0,
+      "title": "Opportunity",
+      "default": 0.0
+     },
+     "why": {
+      "type": "string",
+      "maxLength": 300,
+      "title": "Why",
+      "default": ""
+     },
+     "post_count": {
+      "type": "integer",
+      "maximum": 10000.0,
+      "minimum": 0.0,
+      "title": "Post Count",
+      "default": 0
+     },
+     "example_captions": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "maxItems": 5,
+      "title": "Example Captions"
+     }
+    },
+    "type": "object",
+    "title": "OpportunityPayload"
+   },
+   "PreferenceEditRequest": {
+    "properties": {
+     "preferences": {
+      "additionalProperties": true,
+      "type": "object",
+      "title": "Preferences"
+     },
+     "confirm": {
+      "type": "boolean",
+      "title": "Confirm",
+      "default": true
+     }
+    },
+    "type": "object",
+    "required": [
+     "preferences"
+    ],
+    "title": "PreferenceEditRequest"
+   },
+   "PreferenceSignalRequest": {
+    "properties": {
+     "signal_type": {
+      "type": "string",
+      "title": "Signal Type",
+      "default": "approve"
+     },
+     "updates": {
+      "additionalProperties": true,
+      "type": "object",
+      "title": "Updates",
+      "default": {}
+     },
+     "confirm": {
+      "type": "boolean",
+      "title": "Confirm",
+      "default": false
+     }
+    },
+    "type": "object",
+    "title": "PreferenceSignalRequest"
+   },
+   "RecommendedDeliverable": {
+    "properties": {
+     "name": {
+      "type": "string",
+      "title": "Name"
+     },
+     "deliverable_type": {
+      "type": "string",
+      "enum": [
+       "marketing_strategy",
+       "campaign_plan",
+       "content_calendar",
+       "social_posts",
+       "short_video_script",
+       "video",
+       "advertisement",
+       "landing_page",
+       "email_campaign",
+       "seo_plan",
+       "local_marketing_plan",
+       "product_positioning",
+       "market_research_brief",
+       "research_report",
+       "data_analysis_report",
+       "competitor_analysis",
+       "audience_analysis",
+       "customer_persona",
+       "presentation",
+       "implementation_roadmap",
+       "action_plan",
+       "strategic_recommendations",
+       "feasibility_study",
+       "dashboard",
+       "infographic",
+       "data_visualization",
+       "geographic_map",
+       "operational_assessment",
+       "performance_audit",
+       "accessibility_assessment",
+       "stakeholder_analysis",
+       "impact_assessment",
+       "other"
+      ],
+      "title": "Deliverable Type"
+     },
+     "purpose": {
+      "type": "string",
+      "title": "Purpose"
+     },
+     "video_appropriate": {
+      "type": "boolean",
+      "title": "Video Appropriate",
+      "default": false
+     }
+    },
+    "type": "object",
+    "required": [
+     "name",
+     "deliverable_type",
+     "purpose"
+    ],
+    "title": "RecommendedDeliverable"
+   },
+   "ReviewResolveRequest": {
+    "properties": {
+     "verified_label": {
+      "type": "string",
+      "title": "Verified Label"
+     },
+     "annotator_id": {
+      "type": "string",
+      "title": "Annotator Id",
+      "default": "human_reviewer"
+     }
+    },
+    "type": "object",
+    "required": [
+     "verified_label"
+    ],
+    "title": "ReviewResolveRequest"
+   },
+   "ServeRefreshRequest": {
+    "properties": {
+     "brand_id": {
+      "type": "string",
+      "title": "Brand Id"
+     },
+     "brand_name": {
+      "type": "string",
+      "title": "Brand Name",
+      "default": ""
+     },
+     "domain": {
+      "type": "string",
+      "title": "Domain",
+      "default": "other"
+     },
+     "hashtags": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "title": "Hashtags",
+      "default": []
+     }
+    },
+    "type": "object",
+    "required": [
+     "brand_id"
+    ],
+    "title": "ServeRefreshRequest"
+   },
+   "SignupRequest": {
+    "properties": {
+     "email_or_username": {
+      "type": "string",
+      "maxLength": 80,
+      "minLength": 3,
+      "title": "Email Or Username"
+     },
+     "password": {
+      "type": "string",
+      "maxLength": 100,
+      "minLength": 4,
+      "title": "Password"
+     },
+     "brand_name": {
+      "type": "string",
+      "maxLength": 60,
+      "minLength": 2,
+      "title": "Brand Name"
+     }
+    },
+    "type": "object",
+    "required": [
+     "email_or_username",
+     "password",
+     "brand_name"
+    ],
+    "title": "SignupRequest"
+   },
+   "StrategyDirection": {
+    "properties": {
+     "direction": {
+      "type": "string",
+      "title": "Direction"
+     },
+     "rationale": {
+      "type": "string",
+      "title": "Rationale"
+     },
+     "validation_needed": {
+      "type": "boolean",
+      "title": "Validation Needed",
+      "default": true
+     }
+    },
+    "type": "object",
+    "required": [
+     "direction",
+     "rationale"
+    ],
+    "title": "StrategyDirection"
+   },
+   "StudioFeedbackRequest": {
+    "properties": {
+     "brand_id": {
+      "type": "string",
+      "title": "Brand Id"
+     },
+     "script_id": {
+      "type": "string",
+      "title": "Script Id"
+     },
+     "action": {
+      "type": "string",
+      "title": "Action",
+      "default": "approve"
+     },
+     "topic_id": {
+      "type": "string",
+      "title": "Topic Id",
+      "default": "studio_script"
+     },
+     "updates": {
+      "additionalProperties": true,
+      "type": "object",
+      "title": "Updates",
+      "default": {}
+     }
+    },
+    "type": "object",
+    "required": [
+     "brand_id",
+     "script_id"
+    ],
+    "title": "StudioFeedbackRequest"
+   },
+   "StudioGenerateRequest": {
+    "properties": {
+     "brand_id": {
+      "type": "string",
+      "title": "Brand Id"
+     },
+     "mode": {
+      "type": "string",
+      "title": "Mode",
+      "default": "direct"
+     },
+     "opportunity_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Opportunity Id"
+     },
+     "opportunity_data": {
+      "anyOf": [
+       {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Opportunity Data"
+     },
+     "user_idea": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "User Idea"
+     },
+     "target_duration_sec": {
+      "type": "integer",
+      "maximum": 180.0,
+      "minimum": 15.0,
+      "title": "Target Duration Sec",
+      "default": 45
+     },
+     "campaign": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Campaign"
+     },
+     "template_script_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Template Script Id"
+     }
+    },
+    "type": "object",
+    "required": [
+     "brand_id"
+    ],
+    "title": "StudioGenerateRequest"
+   },
+   "StudioScriptUpdateRequest": {
+    "properties": {
+     "script": {
+      "anyOf": [
+       {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Script"
+     },
+     "campaign": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Campaign"
+     },
+     "content_status": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Content Status"
+     },
+     "scheduled_date": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Scheduled Date"
+     },
+     "edited_fields": {
+      "additionalProperties": true,
+      "type": "object",
+      "title": "Edited Fields",
+      "default": {}
+     }
+    },
+    "type": "object",
+    "title": "StudioScriptUpdateRequest"
+   },
+   "TrendPostPayload": {
+    "properties": {
+     "caption": {
+      "type": "string",
+      "maxLength": 1200,
+      "title": "Caption",
+      "default": ""
+     },
+     "hashtags": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "maxItems": 20,
+      "title": "Hashtags"
+     },
+     "username": {
+      "type": "string",
+      "maxLength": 80,
+      "title": "Username",
+      "default": ""
+     },
+     "likes": {
+      "type": "integer",
+      "maximum": 100000000.0,
+      "minimum": 0.0,
+      "title": "Likes",
+      "default": 0
+     },
+     "comments": {
+      "type": "integer",
+      "maximum": 100000000.0,
+      "minimum": 0.0,
+      "title": "Comments",
+      "default": 0
+     },
+     "shares": {
+      "type": "integer",
+      "maximum": 100000000.0,
+      "minimum": 0.0,
+      "title": "Shares",
+      "default": 0
+     },
+     "views": {
+      "type": "integer",
+      "maximum": 1000000000.0,
+      "minimum": 0.0,
+      "title": "Views",
+      "default": 0
+     },
+     "timestamp": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 64
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Timestamp"
+     },
+     "post_url": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 300
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Post Url"
+     }
+    },
+    "type": "object",
+    "title": "TrendPostPayload"
+   },
+   "TrendsPayload": {
+    "properties": {
+     "data_mode": {
+      "type": "string",
+      "maxLength": 40,
+      "title": "Data Mode",
+      "default": "unavailable"
+     },
+     "posts": {
+      "items": {
+       "$ref": "#/components/schemas/TrendPostPayload"
+      },
+      "type": "array",
+      "maxItems": 100,
+      "title": "Posts"
+     },
+     "content_themes": {
+      "items": {},
+      "type": "array",
+      "maxItems": 25,
+      "title": "Content Themes"
+     },
+     "top_hashtags": {
+      "items": {},
+      "type": "array",
+      "maxItems": 30,
+      "title": "Top Hashtags"
+     },
+     "opportunities": {
+      "items": {
+       "$ref": "#/components/schemas/OpportunityPayload"
+      },
+      "type": "array",
+      "maxItems": 15,
+      "title": "Opportunities"
+     }
+    },
+    "type": "object",
+    "title": "TrendsPayload"
+   },
+   "ValidationError": {
+    "properties": {
+     "loc": {
+      "items": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "integer"
+        }
+       ]
+      },
+      "type": "array",
+      "title": "Location"
+     },
+     "msg": {
+      "type": "string",
+      "title": "Message"
+     },
+     "type": {
+      "type": "string",
+      "title": "Error Type"
+     },
+     "input": {
+      "title": "Input"
+     },
+     "ctx": {
+      "type": "object",
+      "title": "Context"
+     }
+    },
+    "type": "object",
+    "required": [
+     "loc",
+     "msg",
+     "type"
+    ],
+    "title": "ValidationError"
+   },
+   "VideoRequest": {
+    "properties": {
+     "idea": {
+      "$ref": "#/components/schemas/IdeaPayload"
+     },
+     "brand": {
+      "$ref": "#/components/schemas/BrandConfig"
+     }
+    },
+    "type": "object",
+    "required": [
+     "idea",
+     "brand"
+    ],
+    "title": "VideoRequest"
+   }
+  }
+ }
+}

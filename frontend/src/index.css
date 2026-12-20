@@ -1,5 +1,14 @@
 @import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap');
 
+/* Tailwind utilities (used by Preference, Competitors, Models, Creator Studio, Trends panels).
+   Preflight is disabled in tailwind.config.js, so only utilities are emitted here and the custom
+   styles below still decide base element styling. Placed first so custom classes win ties. */
+@tailwind components;
+@tailwind utilities;
+
+/* Tailwind's preflight normally sets border-style; without it `border` utilities draw nothing. */
+[class*="border"] { border-style: solid; }
+
 
 /* =========================================================
    BRANDPULSE
@@ -11652,3 +11661,33 @@ select:focus-visible {
     padding: 12px;
   }
 }
+
+
+/* ============================================================
+   DARK-THEME MAPPING FOR LIGHT TAILWIND PALETTE CLASSES
+   The workspace is dark; these panels were written with light-theme utilities
+   (bg-white, text-slate-900 ...). Map them onto the dark surface so text stays readable.
+   ============================================================ */
+.brandpulse-dashboard [class*="bg-white"] { background-color: rgba(255,255,255,0.045) !important; backdrop-filter: blur(10px); }
+.brandpulse-dashboard .bg-slate-50 { background-color: rgba(255,255,255,0.04) !important; }
+.brandpulse-dashboard .bg-slate-100 { background-color: rgba(255,255,255,0.07) !important; }
+.brandpulse-dashboard .text-slate-900,
+.brandpulse-dashboard .text-slate-800 { color: #f1f5f9 !important; }
+.brandpulse-dashboard .text-slate-700,
+.brandpulse-dashboard .text-slate-600 { color: #cbd5e1 !important; }
+.brandpulse-dashboard .text-slate-500,
+.brandpulse-dashboard .text-slate-400 { color: #94a3b8 !important; }
+.brandpulse-dashboard .border-slate-200,
+.brandpulse-dashboard [class*="border-slate-200"],
+.brandpulse-dashboard .border-slate-300 { border-color: rgba(255,255,255,0.12) !important; }
+.brandpulse-dashboard .text-indigo-600,
+.brandpulse-dashboard .text-indigo-700 { color: #a5b4fc !important; }
+.brandpulse-dashboard input,
+.brandpulse-dashboard select,
+.brandpulse-dashboard textarea {
+  background-color: rgba(255,255,255,0.06);
+  color: #f1f5f9;
+  border-color: rgba(255,255,255,0.14);
+}
+.brandpulse-dashboard input::placeholder,
+.brandpulse-dashboard textarea::placeholder { color: #64748b; }

@@ -1,5 +1,8 @@
+import colors from 'tailwindcss/colors'
+
 /** @type {import('tailwindcss').Config} */
 export default {
+  corePlugins: { preflight: false }, // index.css already defines the base styles
   content: ['./index.html', './src/**/*.{js,jsx}'],
   theme: {
     extend: {
@@ -15,11 +18,11 @@ export default {
         border: 'rgba(255,255,255,0.07)',
         accent: '#00D68F',
         'accent-dim': 'rgba(0,214,143,0.12)',
-        amber: '#F59E0B',
+        amber: { ...colors.amber, DEFAULT: '#F59E0B' },
         'amber-dim': 'rgba(245,158,11,0.12)',
         danger: '#F04747',
         'danger-dim': 'rgba(240,71,71,0.12)',
-        purple: '#8B5CF6',
+        purple: { ...colors.purple, DEFAULT: '#8B5CF6' },
         'purple-dim': 'rgba(139,92,246,0.12)',
       },
       boxShadow: {

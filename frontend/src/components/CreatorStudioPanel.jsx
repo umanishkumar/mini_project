@@ -69,6 +69,15 @@ export default function CreatorStudioPanel({ brand, opportunities = [] }) {
   async function handleUpdateMeta(scriptId, patch) {
     try {
       const res = await api.studioUpdateScript(scriptId, patch)
+      // Approve / un-approve is also a learning signal: POST /api/studio/feedback logs it to
+      // ml/data/feedback.jsonl (the update route alone only records an "edit" preference signal).
+      if (patch.content_status === 'approved' && (res?.record?.brand_id || brandId)) {
+        api.studioFeedback({
+          brand_id: res?.record?.brand_id || brandId,
+          script_id: scriptId,
+          action: 'approve',
+        }).catch(() => {})
+      }
       if (result && result.script_id === scriptId) {
         setResult(res.record)
       }

@@ -17,6 +17,8 @@ export function getAuthToken() {
   return ''
 }
 
+export const AUTH_EXPIRED_EVENT = 'brandpulse:auth-expired'
+
 async function req(path, options = {}) {
   const token = getAuthToken()
   const authHeader = token ? { Authorization: `Bearer ${token}` } : {}
@@ -30,6 +32,13 @@ async function req(path, options = {}) {
   })
 
   if (!res.ok) {
+    // Expired / invalid JWT: drop the token and let the app return to the login screen.
+    if (res.status === 401 && token && !path.startsWith('/auth/')) {
+      setAuthToken('')
+      if (typeof window !== 'undefined' && window.dispatchEvent) {
+        window.dispatchEvent(new Event(AUTH_EXPIRED_EVENT))
+      }
+    }
     let message = `HTTP ${res.status}`
     let code = null
     let field = null
@@ -83,13 +92,14 @@ export const api = {
     }),
 
   // AI Content Ideas
-  generateIdeas: (brand, trends, excludeTitles = []) =>
+  generateIdeas: (brand, trends, excludeTitles = [], creativeAngle = null) =>
     req('/generate', {
       method: 'POST',
       body: JSON.stringify({
         brand,
         trends: trends || {},
         exclude_titles: excludeTitles,
+        ...(creativeAngle ? { creative_angle: creativeAngle } : {}),
       }),
     }),
 
@@ -226,6 +236,16 @@ export const api = {
   getRefreshStatus: (brandId) =>
     req(`/trends/refresh-status/${encodeURIComponent(brandId)}`),
 
+  getHealth: () =>
+    req('/health'),
+
+  // Intelligence planner (POST /api/intelligence/plan)
+  planIntelligence: (payload) =>
+    req('/intelligence/plan', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
   getSystemStatus: () =>
     req('/system/status'),
 
@@ -242,6 +262,9 @@ export const api = {
     if (contentStatus) params.set('content_status', contentStatus)
     return req(`/studio/scripts?${params.toString()}`)
   },
+
+  studioGetScript: (scriptId) =>
+    req(`/studio/scripts/${encodeURIComponent(scriptId)}`),
 
   studioUpdateScript: (scriptId, payload) =>
     req(`/studio/scripts/${encodeURIComponent(scriptId)}`, {

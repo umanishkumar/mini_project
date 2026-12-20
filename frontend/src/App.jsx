@@ -1,5 +1,5 @@
 ﻿import { useEffect, useState } from 'react'
-import { api } from './api.js'
+import { api, setAuthToken, AUTH_EXPIRED_EVENT } from './api.js'
 
 import BrandSetup from './components/BrandSetup.jsx'
 import TrendFeed from './components/TrendFeed.jsx'
@@ -1046,6 +1046,7 @@ export default function App() {
   }
 
   function handleLogout() {
+    setAuthToken('')
     setSession(null)
     setBrand(null)
     setTrends(null)
@@ -1054,6 +1055,14 @@ export default function App() {
     setVideoBlueprint(null)
     setStep(0)
   }
+
+  // Backend returns 401 for expired/invalid JWTs: api.js clears the token and fires this event.
+  useEffect(() => {
+    const onExpired = () => handleLogout()
+    window.addEventListener(AUTH_EXPIRED_EVENT, onExpired)
+    return () => window.removeEventListener(AUTH_EXPIRED_EVENT, onExpired)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   const [jobId, setJobId] = useState(null)
 
@@ -1312,6 +1321,13 @@ export default function App() {
       setStep(4)
       return
     }
+
+    // Script Studio, Data Status, Competitors, Models
+    // (these were enabled in the sidebar but ignored here, so the clicks did nothing)
+    if (target === 5 || target === 6 || target === 7 || target === 8) {
+      setStep(target)
+      return
+    }
   }
 
   // ==========================================================
@@ -1445,7 +1461,7 @@ export default function App() {
               brand_id: brand?.brand_id || session?.brand_id || 'default_brand',
               name: brand?.name || session?.customerName || '',
             }}
-            opportunities={trendsData?.opportunities || []}
+            opportunities={trends?.opportunities || []}
           />
           <DirectScriptStudio
             key={customerKey}

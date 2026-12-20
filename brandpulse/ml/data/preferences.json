@@ -115,5 +115,54 @@
       }
     ],
     "updated_at": "2026-12-19T19:50:59.325503+00:00"
+  },
+  "brand_testing_b8f0ded1": {
+    "brand_id": "brand_testing_b8f0ded1",
+    "preferences": {
+      "tone": {
+        "value": "",
+        "status": "temporary",
+        "signal_count": 0,
+        "last_signal": null,
+        "counts": {}
+      },
+      "length": {
+        "value": "",
+        "status": "temporary",
+        "signal_count": 0,
+        "last_signal": null,
+        "counts": {}
+      },
+      "humour": {
+        "value": "",
+        "status": "temporary",
+        "signal_count": 0,
+        "last_signal": null,
+        "counts": {}
+      },
+      "hook_style": {
+        "value": "",
+        "status": "temporary",
+        "signal_count": 0,
+        "last_signal": null,
+        "counts": {}
+      },
+      "formats": {
+        "value": [],
+        "status": "temporary",
+        "signal_count": 0,
+        "last_signal": null,
+        "counts": {}
+      },
+      "topics": {
+        "value": [],
+        "status": "temporary",
+        "signal_count": 0,
+        "last_signal": null,
+        "counts": {}
+      }
+    },
+    "signal_log": [],
+    "updated_at": "2026-12-19T20:31:23.163429+00:00"
   }
 }
