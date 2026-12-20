@@ -2921,7 +2921,7 @@
      "password": {
       "type": "string",
       "maxLength": 100,
-      "minLength": 4,
+      "minLength": 8,
       "title": "Password"
      },
      "brand_name": {

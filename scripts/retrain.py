@@ -78,10 +78,10 @@ def run_retrain(
             "drift": drift,
         }
 
-    # Gather high-confidence LLM pseudo-labels (>= 0.8), capped at 50% of verified_new and flagged
+    # Gather high-confidence LLM pseudo-labels (>= 0.8), capped at 20% of verified_new and flagged
     llm_pseudo: list[dict[str, Any]] = []
     if PREDICTIONS_LOG.exists() and verified_rows:
-        cap = max(0, len(verified_rows) // 2)
+        cap = max(0, len(verified_rows) // 5)
         for line in PREDICTIONS_LOG.read_text(encoding="utf-8").splitlines():
             if not line.strip():
                 continue

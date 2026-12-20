@@ -30,3 +30,11 @@ frontend/dist/
 # OS
 .DS_Store
 Thumbs.db
+
+# Runtime data (do not commit)
+brandpulse/users.json
+brandpulse/data/*.json
+brandpulse/ml/data/
+brandpulse/guardrails/audit.jsonl
+data/monitoring/*.jsonl
+data/labels/

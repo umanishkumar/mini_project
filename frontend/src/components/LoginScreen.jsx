@@ -40,8 +40,9 @@ export default function LoginScreen({ onLogin }) {
       setError('Enter a valid email or username (at least 3 characters).')
       return
     }
-    if (password.length < 4) {
-      setError('Password must be at least 4 characters.')
+    const minPwLen = authTab === 'signup' ? 8 : 4
+    if (password.length < minPwLen) {
+      setError(`Password must be at least ${minPwLen} characters.`)
       return
     }
     if (authTab === 'signup' && brandName.trim().length < 2) {
@@ -233,7 +234,7 @@ export default function LoginScreen({ onLogin }) {
                 value={password}
                 maxLength={100}
                 onChange={(e) => { setPassword(e.target.value); setError('') }}
-                placeholder="Enter password (min 4 chars)"
+                placeholder={authTab === 'signup' ? 'Enter password (min 8 chars)' : 'Enter password (min 4 chars)'}
               />
             </div>
           </div>

@@ -30,7 +30,13 @@ def is_auth_required() -> bool:
 
 
 def _jwt_secret() -> bytes:
-    return os.environ.get("JWT_SECRET", _DEFAULT_JWT_SECRET).encode("utf-8")
+    secret = os.environ.get("JWT_SECRET", "").strip()
+    if secret:
+        return secret.encode("utf-8")
+    env = os.environ.get("BRANDPULSE_ENV", "").strip().lower()
+    if env in {"production", "prod"}:
+        raise RuntimeError("JWT_SECRET must be set when BRANDPULSE_ENV is production.")
+    return _DEFAULT_JWT_SECRET.encode("utf-8")
 
 
 def _b64url_encode(data: bytes) -> str:
@@ -122,7 +128,7 @@ class SignupRequest(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
     email_or_username: str = Field(..., min_length=3, max_length=80)
-    password: str = Field(..., min_length=4, max_length=100)
+    password: str = Field(..., min_length=8, max_length=100)
     brand_name: str = Field(..., min_length=2, max_length=60)
 
 
