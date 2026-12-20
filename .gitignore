@@ -38,3 +38,6 @@ brandpulse/ml/data/
 brandpulse/guardrails/audit.jsonl
 data/monitoring/*.jsonl
 data/labels/
+mlruns/
+mlflow.db
+*.pdf
