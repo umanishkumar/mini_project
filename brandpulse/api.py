@@ -41,6 +41,7 @@ from pydantic import BaseModel
 
 from guardrails.dependency import guard_input_dependency
 from auth import assert_brand_ownership, get_current_user
+from config import compute_data_mode
 from guardrails.policy import check_policy_text
 from guardrails.schemas import (
     BrandConfig,
@@ -76,6 +77,8 @@ from intelligence import router as intelligence_router
 # FASTAPI APP
 # =============================================================================
 
+from admin_routes import router as admin_router
+
 app = FastAPI(
     title="BrandPulse API",
     version="5.0.0",
@@ -83,6 +86,7 @@ app = FastAPI(
 app.include_router(intelligence_router)
 app.include_router(phase2_router)
 app.include_router(studio_router)
+app.include_router(admin_router)
 
 
 @app.exception_handler(RequestValidationError)
@@ -766,6 +770,23 @@ def _extract_timestamp(raw: dict) -> str:
     )
 
 
+def _extract_optional_number(raw: dict, *keys) -> Optional[int]:
+    """Extract integer metric from multiple possible fields, returning None when missing."""
+    for key in keys:
+        value = raw.get(key)
+        if value is None or value == "":
+            continue
+        if isinstance(value, dict):
+            value = value.get("count") or value.get("value") or value.get("total")
+            if value is None:
+                continue
+        try:
+            return int(float(value))
+        except Exception:
+            continue
+    return None
+
+
 def _extract_number(raw: dict, *keys) -> int:
     """
     Extract integer metric from multiple possible fields.
@@ -816,7 +837,7 @@ def _normalize_apify_item(raw: dict) -> Optional[dict]:
         caption,
     )
 
-    likes = _extract_number(
+    likes = _extract_optional_number(
         raw,
         "likesCount",
         "likes",
@@ -825,7 +846,7 @@ def _normalize_apify_item(raw: dict) -> Optional[dict]:
         "likesCount",
     )
 
-    comments = _extract_number(
+    comments = _extract_optional_number(
         raw,
         "commentsCount",
         "comments",
@@ -833,7 +854,7 @@ def _normalize_apify_item(raw: dict) -> Optional[dict]:
         "comments_count",
     )
 
-    shares = _extract_number(
+    shares = _extract_optional_number(
         raw,
         "sharesCount",
         "shares",
@@ -841,7 +862,7 @@ def _normalize_apify_item(raw: dict) -> Optional[dict]:
         "shares_count",
     )
 
-    views = _extract_number(
+    views = _extract_optional_number(
         raw,
         "videoViewCount",
         "videoViews",
@@ -908,11 +929,10 @@ def _normalize_apify_item(raw: dict) -> Optional[dict]:
     ):
         return None
 
-    engagement = (
-        likes
-        + comments
-        + shares
-    )
+    if likes is None and comments is None and shares is None:
+        engagement = None
+    else:
+        engagement = (likes or 0) + (comments or 0) + (shares or 0)
 
     return {
         "id": post_id,
@@ -929,6 +949,8 @@ def _normalize_apify_item(raw: dict) -> Optional[dict]:
         "thumbnail": thumbnail,
         "timestamp": _extract_timestamp(raw),
         "is_demo": False,
+        "source": "apify",
+        "data_origin": "real",
     }
 
 
@@ -985,7 +1007,13 @@ def _normalize_apify_items(items: list) -> list[dict]:
 # APIFY FETCH
 # =============================================================================
 
-def _fetch_apify(hashtags):
+def _fetch_apify(
+    hashtags,
+    timeout_sec: int = 120,
+    max_items: Optional[int] = None,
+    max_total_charge_usd: Optional[float] = None,
+    run_meta_out: Optional[dict] = None,
+):
     """
     Fetch REAL Instagram posts.
 
@@ -1048,14 +1076,19 @@ def _fetch_apify(hashtags):
         return response, None
 
     def run_actor_and_read_dataset(label, run_input):
+        start_params = {
+            "waitForFinish": 0,
+            "memory": APIFY_MEMORY_MBYTES,
+        }
+        if max_items is not None and int(max_items) > 0:
+            start_params["maxItems"] = int(max_items)
+        if max_total_charge_usd is not None and float(max_total_charge_usd) > 0:
+            start_params["maxTotalChargeUsd"] = round(float(max_total_charge_usd), 4)
         run_response, error = request_apify(
             "POST",
             f"acts/{actor_path}/runs",
             f"{label} actor start",
-            params={
-                "waitForFinish": 0,
-                "memory": APIFY_MEMORY_MBYTES,
-            },
+            params=start_params,
             payload=run_input,
         )
         if error:
@@ -1095,8 +1128,13 @@ def _fetch_apify(hashtags):
             f"dataset_id={dataset_id or 'pending'}."
         )
 
+        started_at = time.time()
         previous_status = status
         while status not in terminal_statuses:
+            if time.time() - started_at > timeout_sec:
+                error = f"{label} actor run timed out after {timeout_sec}s (run_id={run_id})."
+                print(f"[Apify] {error}")
+                return [], run_data, error
             time.sleep(2)
             status_response, error = request_apify(
                 "GET",
@@ -1205,6 +1243,11 @@ def _fetch_apify(hashtags):
             f"[Apify] {label} dataset retrieval complete: "
             f"dataset_id={dataset_id}, raw_records={len(dataset_items)}."
         )
+        if isinstance(run_meta_out, dict) and isinstance(run_data, dict):
+            run_meta_out["run_id"] = run_data.get("id")
+            run_meta_out["status"] = run_data.get("status")
+            run_meta_out["usageTotalUsd"] = run_data.get("usageTotalUsd")
+            run_meta_out["items_returned"] = len(dataset_items)
         return dataset_items, run_data, run_error
 
     cleaned_hashtags = _normalize_hashtags(
@@ -1967,13 +2010,7 @@ def _build_trend_summary(
     # DATA MODE
     # ------------------------------------------------------------------
 
-    if total_posts > 0:
-
-        data_mode = "live"
-
-    else:
-
-        data_mode = "unavailable"
+    data_mode = compute_data_mode(total_posts)
 
     return {
         "data_mode": data_mode,

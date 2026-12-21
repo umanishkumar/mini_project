@@ -20,7 +20,10 @@ if str(_PKG_DIR) not in sys.path:
     sys.path.insert(0, str(_PKG_DIR))
 
 from collector import collect_for_brand, start_collector_scheduler  # noqa: E402
+from dotenv import load_dotenv  # noqa: E402
 from domains import load_domains  # noqa: E402
+
+load_dotenv(_PKG_DIR.parent / ".env")
 
 logger = logging.getLogger("brandpulse.worker")
 
@@ -81,9 +84,9 @@ def run_collection_cycle(
     next_run = (now + timedelta(hours=hours)).isoformat()
 
     if fetch_fn is None:
-        from api import _apify_fetch_hashtags  # noqa: E402
+        from api import _fetch_apify  # noqa: E402
 
-        fetch_fn = _apify_fetch_hashtags
+        fetch_fn = lambda tags: _fetch_apify(tags, timeout_sec=120)
 
     domains = load_domains()
     results: dict[str, Any] = {}

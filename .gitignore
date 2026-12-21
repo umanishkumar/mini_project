@@ -33,11 +33,12 @@ Thumbs.db
 
 # Runtime data (do not commit)
 brandpulse/users.json
-brandpulse/data/*.json
+brandpulse/data/
 brandpulse/ml/data/
 brandpulse/guardrails/audit.jsonl
 data/monitoring/*.jsonl
 data/labels/
+*.log
 mlruns/
 mlflow.db
 *.pdf

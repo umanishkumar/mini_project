@@ -44,3 +44,13 @@ MLFLOW_EXPERIMENT_NAME = "/brandpulse/creative-director"
 # ── Streaming ──────────────────────────────────────────────────────────────────
 STREAM_BATCH_SIZE        = 20
 STREAM_INTERVAL_SECONDS  = 300
+MIN_REAL_POSTS_FOR_LIVE  = int(os.environ.get("MIN_REAL_POSTS_FOR_LIVE", "30"))
+
+
+def compute_data_mode(real_post_count: int, minimum: int = MIN_REAL_POSTS_FOR_LIVE) -> str:
+    """Return honest data_mode ('live', 'limited', or 'llm_estimated') from real post count."""
+    if real_post_count >= minimum:
+        return "live"
+    if real_post_count > 0:
+        return "limited"
+    return "llm_estimated"

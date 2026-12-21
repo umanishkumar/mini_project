@@ -88,6 +88,15 @@ def needs_reprocess(
     return False
 
 
+def _opt_nonneg_int(val: Any) -> Optional[int]:
+    if val is None or val == "":
+        return None
+    try:
+        return max(0, int(val))
+    except (TypeError, ValueError):
+        return None
+
+
 def preprocess_post(
     raw_post: dict[str, Any],
     brand_id: Optional[str] = None,
@@ -117,10 +126,14 @@ def preprocess_post(
     published_at = str(raw_post.get("published_at") or raw_post.get("timestamp") or "").strip() or None
     collected_at = str(raw_post.get("collected_at") or datetime.now(timezone.utc).isoformat())
 
-    likes = max(0, int(raw_post.get("likes") or 0))
-    comments = max(0, int(raw_post.get("comments") or 0))
-    shares = max(0, int(raw_post.get("shares") or 0))
-    views = max(0, int(raw_post.get("views") or 0))
+    likes = _opt_nonneg_int(raw_post.get("likes"))
+    comments = _opt_nonneg_int(raw_post.get("comments"))
+    shares = _opt_nonneg_int(raw_post.get("shares"))
+    views = _opt_nonneg_int(raw_post.get("views"))
+    if likes is None and comments is None and shares is None:
+        engagement: Optional[int] = None
+    else:
+        engagement = (likes or 0) + 2 * (comments or 0) + 3 * (shares or 0)
 
     return {
         "post_id": post_id,
@@ -136,13 +149,15 @@ def preprocess_post(
         "comments": comments,
         "shares": shares,
         "views": views,
-        "engagement": likes + 2 * comments + 3 * shares,
+        "engagement": engagement,
         "post_url": str(raw_post.get("post_url") or raw_post.get("url") or "").strip(),
         "thumbnail": str(raw_post.get("thumbnail") or "").strip(),
         "published_at": published_at,
         "collected_at": collected_at,
         "processed_at": datetime.now(timezone.utc).isoformat(),
         "content_hash": content_hash,
+        "source": str(raw_post.get("source") or "apify"),
+        "data_origin": str(raw_post.get("data_origin") or "real"),
         "rules_version": rules_version,
         "model_version": model_version,
     }

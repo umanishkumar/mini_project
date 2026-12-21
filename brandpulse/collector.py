@@ -12,6 +12,7 @@ from typing import Any, Callable, Optional
 from preprocessing.cleaner import (
     MODEL_VERSION,
     RULES_VERSION,
+    _opt_nonneg_int,
     compute_content_hash,
     compute_post_id,
     preprocess_batch,
@@ -225,6 +226,8 @@ def collect_for_brand(
                 "published_at": published_at,
                 "collected_at": collected_at,
                 "content_hash": content_hash,
+                "source": str(raw.get("source") or "apify"),
+                "data_origin": str(raw.get("data_origin") or "real"),
             }
         )
 
@@ -245,10 +248,10 @@ def collect_for_brand(
             "post_id": post_id,
             "brand_id": brand_id,
             "captured_at": collected_at,
-            "likes": max(0, int(raw.get("likes") or 0)),
-            "comments": max(0, int(raw.get("comments") or 0)),
-            "shares": max(0, int(raw.get("shares") or 0)),
-            "views": max(0, int(raw.get("views") or 0)),
+            "likes": _opt_nonneg_int(raw.get("likes")),
+            "comments": _opt_nonneg_int(raw.get("comments")),
+            "shares": _opt_nonneg_int(raw.get("shares")),
+            "views": _opt_nonneg_int(raw.get("views")),
         }
         db.insert_one("snapshots", snapshot_doc)
         snapshots_added += 1
