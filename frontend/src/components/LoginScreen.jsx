@@ -71,6 +71,7 @@ export default function LoginScreen({ onLogin }) {
         customerName: res.brand_name,
         username: res.email_or_username,
         brand_id: res.brand_id,
+        is_admin: Boolean(res?.is_admin),
         access_token: res.access_token,
         mode: workspaceMode,
         isNewAccount: authTab === 'signup',

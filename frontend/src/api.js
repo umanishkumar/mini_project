@@ -249,6 +249,39 @@ export const api = {
   getHookPerformance: (domain = '') =>
     req(`/hooks/performance${domain ? `?domain=${encodeURIComponent(domain)}` : ''}`),
 
+  // Admin Pipeline Dashboard
+  getAdminPipelineOverview: () =>
+    req('/admin/pipeline/overview'),
+
+  startAdminPipeline: () =>
+    req('/admin/pipeline/start', { method: 'POST' }),
+
+  stopAdminPipeline: () =>
+    req('/admin/pipeline/stop', { method: 'POST' }),
+
+  runAdminPipelineSlot: (domain = null) =>
+    req('/admin/pipeline/run-slot', {
+      method: 'POST',
+      body: JSON.stringify({ domain }),
+    }),
+
+  forceAdminRetrain: (task) =>
+    req('/admin/pipeline/retrain', {
+      method: 'POST',
+      body: JSON.stringify({ task, force: true }),
+    }),
+
+  resolveAdminReview: (itemId, verifiedLabel, annotatorId = 'admin') =>
+    req(`/admin/pipeline/review/${encodeURIComponent(itemId)}`, {
+      method: 'POST',
+      body: JSON.stringify({ verified_label: verifiedLabel, annotator_id: annotatorId }),
+    }),
+
+  dismissAdminReview: (itemId) =>
+    req(`/admin/pipeline/review/${encodeURIComponent(itemId)}/dismiss`, {
+      method: 'POST',
+    }),
+
   getReviewQueue: (status = 'pending') =>
     req(`/models/review-queue?status=${encodeURIComponent(status)}`),
 

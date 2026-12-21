@@ -303,6 +303,21 @@ export default function IdeaCards({
           <div className="ideas-kicker">
             <Sparkles size={13} />
             AI CONTENT CONCEPTS
+            {ideas?.[0]?.data_mode && ideas[0].data_mode !== 'live' && (
+              <span
+                style={{
+                  marginLeft: 8,
+                  padding: '2px 8px',
+                  borderRadius: 999,
+                  fontSize: 11,
+                  fontWeight: 600,
+                  background: 'rgba(245,158,11,0.2)',
+                  color: '#fbbf24',
+                }}
+              >
+                {ideas[0].data_mode === 'limited' ? 'LIMITED DATA' : 'SIMULATED / LLM ESTIMATED'}
+              </span>
+            )}
           </div>
 
           <h1>

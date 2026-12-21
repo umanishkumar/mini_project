@@ -272,12 +272,14 @@ def test_admin_role_enforcement_and_data_freshness(monkeypatch):
             resp = client.post(path, json={"name": "UserBrand"}, headers=user_headers)
         assert resp.status_code == 403, f"Expected 403 for non-admin on {method} {path}, got {resp.status_code}"
 
-    # 3. Admin user gets is_admin=True in login and JWT, and 200 on admin routes
+    # 3. Admin signup via public endpoint is blocked (403); seeded admin gets is_admin=True in login and JWT, and 200 on admin routes
     r_admin_signup = client.post(
         "/api/auth/signup",
         json={"email_or_username": "admin@brandpulse.test", "password": "password123", "brand_name": "AdminBrand"},
     )
-    assert r_admin_signup.status_code == 200
+    assert r_admin_signup.status_code == 403
+    from auth import seed_admin_user
+    seed_admin_user("admin@brandpulse.test", "password123", "AdminBrand")
     r_admin_login = client.post(
         "/api/auth/login",
         json={"email_or_username": "admin@brandpulse.test", "password": "password123"},

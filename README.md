@@ -221,7 +221,6 @@ The FastAPI backend exposes 44 paths (47 operations, generated from `frontend/co
 | `POST` | `/api/onboarding/confirm` | Onboarding Confirm |
 | `GET` | `/api/data/status` | Data Status |
 | `POST` | `/api/collector/run` | Run Collector Now |
-| `POST` | `/api/script/direct` | Generate Direct Script |
 | `GET` | `/api/domains` | List Domains |
 | `POST` | `/api/competitors/discover` | Api Discover Competitors |
 | `POST` | `/api/competitors/confirm` | Api Confirm Competitor |
@@ -250,10 +249,12 @@ The FastAPI backend exposes 44 paths (47 operations, generated from `frontend/co
 | `GET` | `/api/brand` | Get Brand |
 | `POST` | `/api/trends` | Get Trends |
 | `POST` | `/api/generate` | Generate Ideas |
-| `POST` | `/api/video` | Start Video Generation |
-| `POST` | `/api/video/blueprint` | Generate Video Blueprint |
-| `GET` | `/api/video/{job_id}` | Get Video Status |
-| `GET` | `/api/download/{job_id}` | Download Video |
+| `GET` | `/api/admin/pipeline/overview` | Admin Pipeline Overview |
+| `POST` | `/api/admin/pipeline/start` | Admin Start Pipeline |
+| `POST` | `/api/admin/pipeline/stop` | Admin Stop Pipeline |
+| `POST` | `/api/admin/pipeline/run-slot` | Admin Run One Slot |
+| `POST` | `/api/admin/pipeline/retrain` | Admin Force Retrain |
+| `POST` | `/api/admin/pipeline/review/{item_id}` | Admin Verify Review Item |
 | `GET` | `/` | Root |
 | `GET` | `/api/health` | Health |
 
@@ -299,13 +300,13 @@ Use placeholder values when sharing the project publicly.
 ## 1. Clone the repository
 
 ```bash
-git clone https://github.com/Nutan-31/Brandpulse.git
+git clone https://github.com/umanishkumar/mini_project.git
 ```
 
 Navigate into the project:
 
 ```bash
-cd Brandpulse
+cd mini_project
 ```
 
 ---
@@ -576,14 +577,14 @@ For local development, run the backend and frontend separately.
 ### Terminal 1 — Backend
 
 ```powershell
-cd D:\brandapp\brandpulse
-python -m uvicorn api:app --host 0.0.0.0 --port 8000 --reload
+cd brandpulse
+python -m uvicorn api:app --host 127.0.0.1 --port 8000 --reload
 ```
 
 ### Terminal 2 — Frontend
 
 ```powershell
-cd D:\brandapp\frontend
+cd frontend
 npm run dev
 ```
 
@@ -617,8 +618,8 @@ Make sure you are running Uvicorn from the backend directory containing `api.py`
 Correct:
 
 ```powershell
-cd D:\brandapp\brandpulse
-python -m uvicorn api:app --host 0.0.0.0 --port 8000 --reload
+cd brandpulse
+python -m uvicorn api:app --host 127.0.0.1 --port 8000 --reload
 ```
 
 ---
@@ -812,3 +813,39 @@ Discover → Understand → Create → Execute
 ## 📄 License
 
 This project is currently intended for development and educational/project purposes.
+
+---
+
+# 🔄 Live Data & Training Pipeline (V2)
+
+## Start / Stop
+```powershell
+# Run continuously (round-robins 5 domains, 120s/slot)
+python -m brandpulse.live_pipeline
+
+# Run a single slot and exit
+python -m brandpulse.live_pipeline --once
+
+# Stop cleanly: press Ctrl+C or create brandpulse/data/STOP (or $BRANDPULSE_DATA_DIR/STOP)
+```
+
+Create or update the admin account (public signup is disabled for `ADMIN_EMAILS`):
+```powershell
+python -m brandpulse.auth seed-admin --email you@example.com --password "YourStrongPassword"
+```
+Then sign in on `http://localhost:3000` and open `/admin/pipeline` (auto-refreshes every 5s).
+
+## Environment Variables
+- `APIFY_API_TOKEN`: Apify API token (free plan = $5/month).
+- `APIFY_MONTHLY_CAP_USD`: Monthly safety cap (default `4.0`).
+- `LIVE_SLOT_SECONDS`: Seconds per domain slot (default `120`).
+- `ADMIN_EMAILS`: Comma-separated admin emails allowed to access `/admin/pipeline` and `/api/admin/pipeline/*`.
+- `TRUSTED_PROXY`: Set `true` only behind a trusted reverse proxy (default `false`).
+- `MIN_REAL_POSTS_FOR_LIVE`: Minimum real posts before `data_mode` becomes `"live"` (default `30`).
+
+## How the Budget Cap & Retrain Timeline Work
+- Before every Apify run, `brandpulse/budget.py` queries `GET /v2/users/me/limits` and compares monthly spend against `APIFY_MONTHLY_CAP_USD` ($4.00).
+- It computes a per-domain daily pace `(cap - spent) / days_left / 5` using the **measured** per-item cost from `apify_budget_ledger.json`, and passes `maxItems` & `maxTotalChargeUsd` to Apify.
+- When the cap is reached, scraping stops (`BUDGET EXHAUSTED until <reset date>`), while cleaning, LLM/human labelling, and training on stored data continue.
+- **Retrain timeline on free credits**: At ~$2.30–$2.70 per 1,000 results, $4.00 yields ~1,500–1,750 posts/month (~300–350/category). A task retrains when `>= 200` new human-verified rows accumulate (or on drift alert) and promotes only when `data/gold/real_*.csv` has `>= 100` real rows and challenger macro-F1 beats champion by `>= 0.01`.
+

@@ -280,6 +280,25 @@ export default function TrendFeed({
             <div className="trends-kicker">
               <span />
               30-DAY MARKET RADAR
+              {trends?.data_mode && (
+                <span
+                  style={{
+                    marginLeft: 10,
+                    padding: '2px 8px',
+                    borderRadius: 999,
+                    fontSize: 11,
+                    fontWeight: 600,
+                    background: trends.data_mode === 'live' ? 'rgba(16,185,129,0.18)' : 'rgba(245,158,11,0.2)',
+                    color: trends.data_mode === 'live' ? '#34d399' : '#fbbf24',
+                  }}
+                >
+                  {trends.data_mode === 'live'
+                    ? 'LIVE DATA'
+                    : trends.data_mode === 'limited'
+                      ? 'LIMITED DATA (BELOW THRESHOLD)'
+                      : 'SIMULATED / LLM ESTIMATED'}
+                </span>
+              )}
             </div>
           <h2 style={{ fontSize: 22, fontWeight: 700, marginTop: 8 }}>
             Analyse market trends (last 30 days) for {brand?.name || 'your brand'}
@@ -357,6 +376,25 @@ export default function TrendFeed({
             <div className="trends-kicker">
               <span />
               30-DAY MARKET RADAR
+              {trends?.data_mode && (
+                <span
+                  style={{
+                    marginLeft: 10,
+                    padding: '2px 8px',
+                    borderRadius: 999,
+                    fontSize: 11,
+                    fontWeight: 600,
+                    background: trends.data_mode === 'live' ? 'rgba(16,185,129,0.18)' : 'rgba(245,158,11,0.2)',
+                    color: trends.data_mode === 'live' ? '#34d399' : '#fbbf24',
+                  }}
+                >
+                  {trends.data_mode === 'live'
+                    ? 'LIVE DATA'
+                    : trends.data_mode === 'limited'
+                      ? 'LIMITED DATA (BELOW THRESHOLD)'
+                      : 'SIMULATED / LLM ESTIMATED'}
+                </span>
+              )}
             </div>
 
           <h1>

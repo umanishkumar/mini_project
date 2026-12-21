@@ -11,6 +11,7 @@ const BrandOnboarding = lazy(() => import('./components/BrandOnboarding.jsx'))
 const DataStatusPage = lazy(() => import('./components/DataStatusPage.jsx'))
 const CompetitorsPage = lazy(() => import('./components/CompetitorsPage.jsx'))
 const ModelPage = lazy(() => import('./components/ModelPage.jsx'))
+const AdminPipelinePage = lazy(() => import('./components/AdminPipelinePage.jsx'))
 import LoginScreen from './components/LoginScreen.jsx'
 import IntelligenceRadar from './components/IntelligenceRadar.jsx'
 import ContentPolicyModal from './components/ContentPolicyModal.jsx'
@@ -47,11 +48,11 @@ const NAV_ITEMS = [
   { id: 1, label: 'Brand', icon: BriefcaseBusiness },
   { id: 2, label: 'Trends', icon: TrendingUp },
   { id: 3, label: 'Ideas', icon: Lightbulb },
-  { id: 4, label: 'Video Studio', icon: Clapperboard },
   { id: 5, label: 'Script Studio', icon: FileText },
   { id: 6, label: 'Data Status', icon: Database },
   { id: 7, label: 'Competitors', icon: BarChart3 },
   { id: 8, label: 'Models', icon: Sparkles },
+  { id: 9, label: 'Admin Pipeline', icon: Activity, adminOnly: true },
 ]
 
 // ============================================================
@@ -83,9 +84,10 @@ function BrandMark() {
 // ============================================================
 
 function Sidebar({ step, onNavigate, brand, session, onSwitchMode, onLogout, onOpenPolicy }) {
-  const navItems = session?.mode === 'script_only'
+  const baseItems = session?.mode === 'script_only'
     ? NAV_ITEMS.filter((item) => item.id === 5)
     : NAV_ITEMS
+  const navItems = baseItems.filter((item) => !item.adminOnly || session?.is_admin)
 
   return (
     <aside className="dashboard-sidebar">
@@ -113,6 +115,7 @@ function Sidebar({ step, onNavigate, brand, session, onSwitchMode, onLogout, onO
               item.id === 6 ||
               item.id === 7 ||
               item.id === 8 ||
+              (item.id === 9 && session?.is_admin) ||
               (item.id === 2 && brand) ||
               (item.id === 3 && brand) ||
               (item.id === 4 && brand)
@@ -958,7 +961,12 @@ export default function App() {
     ? (session.username || session.customerName).toLowerCase().replace(/[^a-z0-9]+/g, '_')
     : 'default'
 
-  const [step, setStep] = useState(() => (session?.mode === 'script_only' ? 5 : 0))
+  const [step, setStep] = useState(() => {
+    if (typeof window !== 'undefined' && window.location.pathname === '/admin/pipeline' && session?.is_admin) {
+      return 9
+    }
+    return session?.mode === 'script_only' ? 5 : 0
+  })
 
   const [brand, setBrand] = useState(() => readStored(`brandpulse_brand_${customerKey}`, null))
 
@@ -1013,9 +1021,16 @@ export default function App() {
     } catch {}
   }, [ideas, customerKey, session])
 
-  function handleLogin({ customerName, username, brand_id, mode, isNewAccount }) {
+  function handleLogin({ customerName, username, brand_id, is_admin, mode, isNewAccount }) {
     const key = (username || customerName).toLowerCase().replace(/[^a-z0-9]+/g, '_')
-    setSession({ customerName, username, brand_id, mode, isNewAccount: Boolean(isNewAccount) })
+    setSession({
+      customerName,
+      username,
+      brand_id,
+      is_admin: Boolean(is_admin),
+      mode,
+      isNewAccount: Boolean(isNewAccount),
+    })
     if (isNewAccount) {
       try {
         localStorage.removeItem(`brandpulse_brand_${key}`)
@@ -1332,6 +1347,14 @@ export default function App() {
       setStep(target)
       return
     }
+
+    if (target === 9 && session?.is_admin) {
+      setStep(9)
+      if (typeof window !== 'undefined' && window.history?.pushState) {
+        window.history.pushState({}, '', '/admin/pipeline')
+      }
+      return
+    }
   }
 
   // ==========================================================
@@ -1467,10 +1490,6 @@ export default function App() {
             }}
             opportunities={trends?.opportunities || []}
           />
-          <DirectScriptStudio
-            key={customerKey}
-            defaultBrandName={brand?.name || session?.customerName || ''}
-          />
         </div>
       )
     }
@@ -1490,6 +1509,10 @@ export default function App() {
 
     if (step === 8) {
       return <ModelPage brand={brand} />
+    }
+
+    if (step === 9 && session?.is_admin) {
+      return <AdminPipelinePage />
     }
 
     return null
