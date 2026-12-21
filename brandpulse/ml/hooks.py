@@ -12,6 +12,7 @@ from typing import Any, Optional
 
 import joblib
 import numpy as np
+import sklearn
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import accuracy_score, classification_report, confusion_matrix, f1_score
@@ -254,6 +255,7 @@ def train_hook_classifier(seed: int = 42, log_mlflow: bool = True) -> dict[str, 
         "per_class": per_class,
         "confusion_matrix": cm,
         "data_type": "template_disjoint",
+        "sklearn_version": sklearn.__version__,
     }
     joblib.dump({"pipeline": pipe, "metadata": metadata}, HOOK_MODEL_PATH)
 

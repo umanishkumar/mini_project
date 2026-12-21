@@ -5,13 +5,14 @@ from __future__ import annotations
 import os
 from typing import Any, Callable, Optional
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 
 from auth import (
     LoginRequest,
     SignupRequest,
     assert_brand_ownership,
+    extract_client_ip,
     get_current_user,
     is_auth_required,
     login_user,
@@ -166,7 +167,7 @@ def guard_policy():
 def guard_status():
     return {
         "status": "active",
-        "model_loaded": guard_model.load(),
+        "model_loaded": bool(guard_model._load()),
         "policy": to_human_readable(),
     }
 
@@ -177,13 +178,13 @@ def guard_check(payload: GuardCheckRequest):
 
 
 @router.post("/api/auth/signup")
-def auth_signup(payload: SignupRequest):
-    return signup_user(payload)
+def auth_signup(payload: SignupRequest, request: Request):
+    return signup_user(payload, client_ip=extract_client_ip(request))
 
 
 @router.post("/api/auth/login")
-def auth_login(payload: LoginRequest):
-    return login_user(payload)
+def auth_login(payload: LoginRequest, request: Request):
+    return login_user(payload, client_ip=extract_client_ip(request))
 
 
 @router.post("/api/feedback", dependencies=[Depends(get_current_user), Depends(guard_input_dependency)])

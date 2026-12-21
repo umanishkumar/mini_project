@@ -77,6 +77,29 @@ def _promotion_log_path() -> Path:
     return ROOT / "data" / "labels" / "promotion_history.jsonl"
 
 
+def _retrain_state_path() -> Path:
+    env_dir = os.environ.get("BRANDPULSE_DATA_DIR", "").strip()
+    if env_dir:
+        return Path(env_dir) / "labels" / "retrain_state.json"
+    return ROOT / "data" / "labels" / "retrain_state.json"
+
+
+def load_retrain_state() -> dict[str, Any]:
+    path = _retrain_state_path()
+    if not path.exists():
+        return {}
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except Exception:
+        return {}
+
+
+def _save_retrain_state(state: dict[str, Any]) -> None:
+    path = _retrain_state_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(state, indent=2), encoding="utf-8")
+
+
 def load_verified_rows(task: str, path: Path | None = None) -> list[dict[str, Any]]:
     """Load validated verified rows for a task, skipping malformed or incomplete entries."""
     classes = allowed_labels(task)
@@ -166,13 +189,26 @@ def should_promote(
 
 
 def _eval_pipeline(pipe, texts: list[str], labels: list[str], class_order: tuple[str, ...]) -> dict[str, Any]:
+    from labelling import bootstrap_macro_f1_ci, wilson_interval
+    from sklearn.metrics import accuracy_score
+
     preds = list(pipe.predict(texts))
-    macro = float(f1_score(labels, preds, average="macro", zero_division=0))
+    macro, f1_lo, f1_hi = bootstrap_macro_f1_ci(labels, preds, class_order)
+    correct = sum(1 for a, b in zip(labels, preds) if a == b)
+    acc, acc_lo, acc_hi = wilson_interval(correct, len(labels))
     per_cls = {}
     for cls in class_order:
         f1_c = float(f1_score(labels, preds, labels=[cls], average="macro", zero_division=0))
         per_cls[cls] = {"f1": round(f1_c, 4)}
-    return {"macro_f1": round(macro, 4), "per_class": per_cls}
+    return {
+        "macro_f1": macro,
+        "macro_f1_ci": [f1_lo, f1_hi],
+        "accuracy": acc,
+        "accuracy_ci": [acc_lo, acc_hi],
+        "n": len(labels),
+        "metric_origin": "REAL-GOLD",
+        "per_class": per_cls,
+    }
 
 
 def run_retrain(
@@ -205,13 +241,19 @@ def run_retrain(
             "label_agreement": agreement,
         }
 
+    state = load_retrain_state()
+    last_verified_count = int((state.get(task) or {}).get("verified_count_at_last_train") or 0)
+    new_verified_since_last = max(0, len(verified_rows) - last_verified_count)
+
     drift = compute_daily_drift(log_mlflow=False)
-    triggered = force or (len(verified_rows) >= min_verified) or bool(drift.get("drift_alert"))
+    triggered = force or (new_verified_since_last >= min_verified) or bool(drift.get("drift_alert"))
     if not triggered:
         return {
             "status": "skipped",
             "promoted": False,
-            "reason": f"verified_new={len(verified_rows)} (< {min_verified}) and no drift alert.",
+            "reason": f"new_verified_since_last_train={new_verified_since_last} (< {min_verified}) and no drift alert.",
+            "new_verified_since_last_train": new_verified_since_last,
+            "verified_total": len(verified_rows),
             "drift": drift,
         }
 
@@ -235,6 +277,15 @@ def run_retrain(
 
     chall_pipe = _build_text_pipeline(seed=42)
     chall_pipe.fit(chall_x, chall_y)
+
+    now_iso = datetime.now(timezone.utc).isoformat()
+    state[task] = {
+        "last_train_time": now_iso,
+        "rows_used_in_last_train": len(chall_x),
+        "verified_count_at_last_train": len(verified_rows),
+        "llm_pseudo_used": len(llm_pseudo),
+    }
+    _save_retrain_state(state)
 
     # Compare champion and challenger on real gold set ONLY
     gold_x, gold_y = _load_real_gold(task, real_gold_path=real_gold_path)

@@ -9,10 +9,15 @@ import json
 import os
 import re
 import secrets
+import sys
 import threading
 import time
 from pathlib import Path
 from typing import Any, Optional
+
+_PKG_DIR = Path(__file__).resolve().parent
+if str(_PKG_DIR) not in sys.path:
+    sys.path.insert(0, str(_PKG_DIR))
 
 from fastapi import Depends, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field
@@ -33,6 +38,57 @@ def _users_file() -> Path:
 _LOCK = threading.Lock()
 _DEFAULT_JWT_SECRET = "brandpulse-dev-jwt-secret-change-in-prod"
 _TOKEN_TTL_SECONDS = 60 * 60 * 24 * 7  # 7 days
+_AUTH_FAIL_WINDOW_SEC = 15 * 60
+_AUTH_FAIL_MAX = 5
+_AUTH_FAIL_BY_IP: dict[str, list[float]] = {}
+_AUTH_FAIL_BY_ACCOUNT: dict[str, list[float]] = {}
+
+
+def extract_client_ip(request: Request) -> str:
+    """Return client IP; trust X-Forwarded-For only when TRUSTED_PROXY=true."""
+    trusted = os.environ.get("TRUSTED_PROXY", "").strip().lower() in {"1", "true", "yes"}
+    if trusted:
+        xff = request.headers.get("x-forwarded-for", "").strip()
+        if xff:
+            return xff.split(",")[0].strip()
+    if request.client and request.client.host:
+        return request.client.host
+    return "unknown"
+
+
+def _prune_and_check(bucket: dict[str, list[float]], key: str, now: float) -> bool:
+    cutoff = now - _AUTH_FAIL_WINDOW_SEC
+    ts_list = [t for t in bucket.get(key, []) if t > cutoff]
+    bucket[key] = ts_list
+    return len(ts_list) >= _AUTH_FAIL_MAX
+
+
+def check_auth_rate_limit(account_key: str, client_ip: str) -> None:
+    now = time.time()
+    acct = (account_key or "").strip().lower()
+    with _LOCK:
+        ip_blocked = _prune_and_check(_AUTH_FAIL_BY_IP, client_ip, now)
+        acct_blocked = bool(acct) and _prune_and_check(_AUTH_FAIL_BY_ACCOUNT, acct, now)
+    if ip_blocked or acct_blocked:
+        raise HTTPException(
+            status_code=429,
+            detail="Too many failed authentication attempts. Try again in 15 minutes.",
+        )
+
+
+def record_auth_failure(account_key: str, client_ip: str) -> None:
+    now = time.time()
+    acct = (account_key or "").strip().lower()
+    with _LOCK:
+        _AUTH_FAIL_BY_IP.setdefault(client_ip, []).append(now)
+        if acct:
+            _AUTH_FAIL_BY_ACCOUNT.setdefault(acct, []).append(now)
+
+
+def reset_auth_rate_limits() -> None:
+    with _LOCK:
+        _AUTH_FAIL_BY_IP.clear()
+        _AUTH_FAIL_BY_ACCOUNT.clear()
 
 
 def is_auth_required() -> bool:
@@ -192,11 +248,16 @@ def _save_users(users: dict) -> None:
         path.write_text(json.dumps(users, indent=2), encoding="utf-8")
 
 
-def signup_user(payload: SignupRequest) -> dict:
+def signup_user(payload: SignupRequest, client_ip: str = "unknown") -> dict:
     key = payload.email_or_username.strip().lower()
+    check_auth_rate_limit(key, client_ip)
+    if is_admin_email(key):
+        record_auth_failure(key, client_ip)
+        raise HTTPException(status_code=403, detail="Signup is disabled for admin accounts.")
     existing_store = store.find_one("users", {"username_key": key})
     users = _load_users()
     if key in users or existing_store is not None:
+        record_auth_failure(key, client_ip)
         raise HTTPException(status_code=409, detail="Account already exists. Please Sign In.")
 
     salt, pw_hash = _hash_password(payload.password)
@@ -231,16 +292,19 @@ def signup_user(payload: SignupRequest) -> dict:
     }
 
 
-def login_user(payload: LoginRequest) -> dict:
+def login_user(payload: LoginRequest, client_ip: str = "unknown") -> dict:
     key = payload.email_or_username.strip().lower()
+    check_auth_rate_limit(key, client_ip)
     user = store.find_one("users", {"username_key": key})
     if not user:
         users = _load_users()
         user = users.get(key)
     if not user:
+        record_auth_failure(key, client_ip)
         raise HTTPException(status_code=401, detail="Invalid username/email or password.")
     _, check_hash = _hash_password(payload.password, salt=user["salt"])
     if not secrets.compare_digest(check_hash, user["password_hash"]):
+        record_auth_failure(key, client_ip)
         raise HTTPException(status_code=401, detail="Invalid username/email or password.")
 
     brand_id = user.get("brand_id") or make_brand_id(user["brand_name"], key)
@@ -261,3 +325,42 @@ def login_user(payload: LoginRequest) -> dict:
         "access_token": token,
         "token_type": "bearer",
     }
+
+
+def seed_admin_user(email: str, password: str, brand_name: str = "BrandPulse Admin") -> dict:
+    """Create or update an admin account via CLI or env-seeded setup (never via public signup)."""
+    key = email.strip().lower()
+    if not key:
+        raise ValueError("Admin email is required.")
+    salt, pw_hash = _hash_password(password)
+    brand_id = make_brand_id(brand_name, key)
+    record = {
+        "username_key": key,
+        "email_or_username": email.strip(),
+        "brand_name": brand_name.strip(),
+        "brand_id": brand_id,
+        "salt": salt,
+        "password_hash": pw_hash,
+        "is_admin": True,
+    }
+    users = _load_users()
+    users[key] = record
+    _save_users(users)
+    store.upsert_one("users", {"username_key": key}, record)
+    return {"status": "seeded", "email_or_username": record["email_or_username"], "brand_id": brand_id}
+
+
+if __name__ == "__main__":
+    import argparse
+
+    parser = argparse.ArgumentParser(description="BrandPulse Admin CLI")
+    sub = parser.add_subparsers(dest="cmd")
+    seed_p = sub.add_parser("seed-admin", help="Create or update an admin user")
+    seed_p.add_argument("--email", required=True)
+    seed_p.add_argument("--password", required=True)
+    seed_p.add_argument("--brand-name", default="BrandPulse Admin")
+    args = parser.parse_args()
+    if args.cmd == "seed-admin":
+        print(json.dumps(seed_admin_user(args.email, args.password, args.brand_name), indent=2))
+    else:
+        parser.print_help()

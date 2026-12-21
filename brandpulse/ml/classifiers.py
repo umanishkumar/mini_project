@@ -21,6 +21,7 @@ from typing import Any, Optional
 
 import joblib
 import numpy as np
+import sklearn
 from sklearn.calibration import CalibratedClassifierCV
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.linear_model import LogisticRegression
@@ -136,6 +137,7 @@ class DomainRequiredError(ValueError):
 
 
 def _evaluate_model(
+    model_name: str,
     pipeline: Pipeline,
     train_texts: list[str],
     train_labels: list[str],
@@ -181,6 +183,7 @@ def _evaluate_model(
         },
         "report_text": report_text,
         "trained_at": datetime.now(timezone.utc).isoformat(),
+        "sklearn_version": sklearn.__version__,
     }
 
 
