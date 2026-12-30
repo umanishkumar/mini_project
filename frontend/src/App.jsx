@@ -49,9 +49,9 @@ const NAV_ITEMS = [
   { id: 2, label: 'Trends', icon: TrendingUp },
   { id: 3, label: 'Ideas', icon: Lightbulb },
   { id: 5, label: 'Script Studio', icon: FileText },
-  { id: 6, label: 'Data Status', icon: Database },
   { id: 7, label: 'Competitors', icon: BarChart3 },
-  { id: 8, label: 'Models', icon: Sparkles },
+  { id: 6, label: 'Data Status', icon: Database, adminOnly: true },
+  { id: 8, label: 'Models', icon: Sparkles, adminOnly: true },
   { id: 9, label: 'Admin Pipeline', icon: Activity, adminOnly: true },
 ]
 
@@ -1504,7 +1504,12 @@ export default function App() {
     }
 
     if (step === 7) {
-      return <CompetitorsPage brand={brand} />
+      return (
+        <CompetitorsPage
+          brand={brand}
+          brandId={brand?.brand_id || session?.brand_id}
+        />
+      )
     }
 
     if (step === 8) {

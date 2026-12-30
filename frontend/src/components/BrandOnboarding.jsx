@@ -8,10 +8,6 @@ const ONBOARDING_INDUSTRIES = [
   'Fashion & Apparel',
   'Food & Beverage',
   'Fitness & Wellness',
-  'Education',
-  'Home & Lifestyle',
-  'Finance & Retail',
-  'Other',
 ]
 
 const TONES = ['Bold', 'Playful', 'Professional', 'Gen-Z', 'Inclusive', 'Luxury', 'Minimal', 'Friendly']
@@ -62,7 +58,7 @@ export default function BrandOnboarding({ brandId, defaultBrandName = '', onConf
         market: dna.market || 'Global / Online',
         niche: dna.niche || '',
         tone: dna.tone,
-        goals: Array.isArray(dna.goals) ? dna.goals : [],
+        goals: Array.isArray(dna.goals) ? dna.goals.join(', ') : String(dna.goals || ''),
         description: freeText.trim() || `${dna.brand_name} in ${dna.industry} serving ${dna.audience}`,
         hashtags: Array.isArray(dna.hashtags) ? dna.hashtags : [],
         competitors: Array.isArray(dna.competitors) ? dna.competitors : [],

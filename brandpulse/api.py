@@ -2120,6 +2120,9 @@ def save_brand(config: BrandConfig, current_user: Optional[dict] = Depends(get_c
                 ensure_ascii=False,
             )
 
+        if data.get("brand_id"):
+            store.upsert_one("brand_profiles", {"brand_id": data["brand_id"]}, data)
+
         return {
             "status": "saved",
             "brand": data,

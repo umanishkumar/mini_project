@@ -48,15 +48,6 @@ const INDUSTRIES = [
   'Food & Beverage',
   'Fitness & Wellness',
   'Tech & Gadgets',
-  'Home & Lifestyle',
-  'Travel & Hospitality',
-  'Education',
-  'Healthcare & Pharma',
-  'Finance & Fintech',
-  'Sustainability & Eco',
-  'Entertainment & Media',
-  'Retail & E-commerce',
-  'Other',
 ]
 
 function MetricCard({
@@ -358,14 +349,6 @@ function EditModal({
 
     }
 
-    if (!form.hashtags.length) {
-
-      setError('Add at least one hashtag.')
-
-      return
-
-    }
-
     onComplete(form)
 
     onClose()
@@ -556,220 +539,8 @@ function EditModal({
 
             </EditField>
 
-            <div className="brand-edit-row">
-
-              <EditField label="Target hashtags">
-
-                <div className="brand-edit-tags">
-
-                  {form.hashtags.map(
-
-                    (tag) => (
-
-                      <span key={tag}>
-
-                        {tag}
-
-                        <button
-
-                          type="button"
-
-                          onClick={() =>
-
-                            setForm(
-
-                              (prev) => ({
-
-                                ...prev,
-
-                                hashtags:
-
-                                  prev.hashtags.filter(
-
-                                    (x) =>
-
-                                      x !== tag
-
-                                  ),
-
-                              })
-
-                            )
-
-                          }
-
-                        >
-
-                          <X size={9} />
-
-                        </button>
-
-                      </span>
-
-                    )
-
-                  )}
-
-                  <input
-
-                    value={tagValue}
-
-                    onChange={(e) =>
-
-                      setTagValue(
-
-                        e.target.value
-
-                      )
-
-                    }
-
-                    onKeyDown={(e) => {
-
-                      if (
-
-                        e.key === 'Enter' ||
-
-                        e.key === ','
-
-                      ) {
-
-                        e.preventDefault()
-
-                        addHashtag()
-
-                      }
-
-                    }}
-
-                    placeholder="Add your hashtag"
-
-                  />
-
-                  <button
-
-                    type="button"
-
-                    onClick={addHashtag}
-
-                    className="brand-edit-add"
-
-                  >
-
-                    <Plus size={12} />
-
-                  </button>
-
-                </div>
-
-              </EditField>
-
-              <EditField label="Competitors">
-
-                <div className="brand-edit-tags">
-
-                  {form.competitors.map(
-
-                    (item) => (
-
-                      <span key={item}>
-
-                        {item}
-
-                        <button
-
-                          type="button"
-
-                          onClick={() =>
-
-                            setForm(
-
-                              (prev) => ({
-
-                                ...prev,
-
-                                competitors:
-
-                                  prev.competitors.filter(
-
-                                    (x) =>
-
-                                      x !== item
-
-                                  ),
-
-                              })
-
-                            )
-
-                          }
-
-                        >
-
-                          <X size={9} />
-
-                        </button>
-
-                      </span>
-
-                    )
-
-                  )}
-
-                  <input
-
-                    value={competitorValue}
-
-                    onChange={(e) =>
-
-                      setCompetitorValue(
-
-                        e.target.value
-
-                      )
-
-                    }
-
-                    onKeyDown={(e) => {
-
-                      if (
-
-                        e.key === 'Enter' ||
-
-                        e.key === ','
-
-                      ) {
-
-                        e.preventDefault()
-
-                        addCompetitor()
-
-                      }
-
-                    }}
-
-                    placeholder="Add your competitor"
-
-                  />
-
-                  <button
-
-                    type="button"
-
-                    onClick={addCompetitor}
-
-                    className="brand-edit-add"
-
-                  >
-
-                    <Plus size={12} />
-
-                  </button>
-
-                </div>
-
-              </EditField>
-
+            <div className="rounded-xl border border-indigo-500/30 bg-indigo-500/10 p-3 text-xs text-indigo-200">
+              Competitors and market hashtags are automatically discovered from your brand details — no manual entry needed.
             </div>
 
             {error && (
@@ -1409,9 +1180,9 @@ export default function BrandSetup({
 
         <DashboardCard
 
-          eyebrow="MARKET SET"
+          eyebrow="MARKET INTELLIGENCE"
 
-          title="Hashtags & competitors"
+          title="Automated discovery"
 
           icon={<BarChart3 size={16} />}
 
@@ -1421,19 +1192,14 @@ export default function BrandSetup({
 
             <span>
 
-              TARGET HASHTAGS
+              COMPETITOR SUGGESTIONS
 
             </span>
 
-            <Tags
-
-              items={
-
-                brand.hashtags || []
-
-              }
-
-            />
+            <p style={{ fontSize: 13, opacity: 0.78, marginTop: 6 }}>
+              BrandPulse automatically discovers and ranks relevant competitors from real Instagram signals in your{' '}
+              <strong>{brand.industry || 'selected'}</strong> category — open the <strong>Competitors</strong> tab to review and confirm them.
+            </p>
 
           </div>
 
@@ -1441,43 +1207,13 @@ export default function BrandSetup({
 
             <span>
 
-              COMPETITORS
+              TRENDING HASHTAGS
 
             </span>
 
-            <div className="brand-competitors">
-
-              {(brand.competitors || []).map(
-
-                (competitor) => (
-
-                  <div key={competitor}>
-
-                    <div className="brand-competitor-avatar">
-
-                      {competitor
-
-                        .charAt(0)
-
-                        .toUpperCase()}
-
-                    </div>
-
-                    <strong>
-
-                      {competitor}
-
-                    </strong>
-
-                    <ArrowUpRight size={12} />
-
-                  </div>
-
-                )
-
-              )}
-
-            </div>
+            <p style={{ fontSize: 13, opacity: 0.78, marginTop: 6 }}>
+              Hashtags are extracted automatically during trend analysis and shown as optional suggestions at the bottom of your <strong>Trends</strong> view.
+            </p>
 
           </div>
 

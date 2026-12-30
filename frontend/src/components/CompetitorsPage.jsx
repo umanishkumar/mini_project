@@ -10,8 +10,8 @@ import {
   X,
 } from 'lucide-react'
 
-export default function CompetitorsPage({ brand }) {
-  const brandId = brand?.brand_id || `brand_${(brand?.name || 'default').toLowerCase().replace(/[^a-z0-9]+/g, '-')}`
+export default function CompetitorsPage({ brand, brandId: propBrandId }) {
+  const brandId = propBrandId || brand?.brand_id || `brand_${(brand?.name || 'default').toLowerCase().replace(/[^a-z0-9]+/g, '-')}`
   const [candidates, setCandidates] = useState([])
   const [confirmed, setConfirmed] = useState([])
   const [loading, setLoading] = useState(false)
@@ -21,13 +21,25 @@ export default function CompetitorsPage({ brand }) {
 
   useEffect(() => {
     let active = true
+    if (!brandId) return
     api.getCompetitors(brandId)
       .then((res) => {
         if (active) setConfirmed(res.confirmed || [])
       })
       .catch(() => {})
+    if (brand?.name) {
+      setLoading(true)
+      api.discoverCompetitors(brandId)
+        .then((res) => {
+          if (active) setCandidates(res.candidates || [])
+        })
+        .catch(() => {})
+        .finally(() => {
+          if (active) setLoading(false)
+        })
+    }
     return () => { active = false }
-  }, [brandId])
+  }, [brandId, brand?.name])
 
   async function handleDiscover() {
     setLoading(true)

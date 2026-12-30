@@ -489,56 +489,6 @@ export default function TrendFeed({
 
       {/* MAIN DASHBOARD */}
       <section className="trends-dashboard-grid">
-        {/* TRENDING TOPICS */}
-        <div className="trends-dashboard-card">
-          <div className="trends-dashboard-header">
-            <div>
-              <div className="trends-card-kicker">
-                <TrendingUp size={12} />
-                TRENDING TOPICS
-              </div>
-
-              <h2>
-                Where attention is going.
-              </h2>
-
-              <p>
-                The strongest hashtag signals found in
-                the relevant posts analysed for your brand.
-              </p>
-            </div>
-
-            <div className="trends-count-pill">
-              {topTags.length} signals
-            </div>
-          </div>
-
-          <div className="trends-topic-list">
-            {visibleTopTags.map((item, index) => (
-              <TrendCard
-                key={item.tag || item.hashtag || index}
-                tag={item.tag || item.hashtag}
-                engagement={item.avg_engagement}
-                count={item.count}
-                index={index}
-                maxEngagement={maxEngagement}
-              />
-            ))}
-
-            {topTags.length === 0 && (
-              <div className="trends-empty">
-                <Sparkles size={22} />
-
-                <p>
-                  {trends.apify_error
-                    ? 'Trend topics could not be calculated from the available data.'
-                    : 'No trend data available yet. Try analysing your brand again.'}
-                </p>
-              </div>
-            )}
-          </div>
-        </div>
-
         {/* OPPORTUNITY MAP & LEARNED WEIGHTS */}
         <OpportunityMap opportunities={trends?.opportunities || []} />
         <LearnedWeightsPanel brandName={brand?.name} brandId={brand?.brand_id} />
@@ -610,27 +560,27 @@ export default function TrendFeed({
         </div>
       </section>
 
-      {/* RECENT CONTENT */}
+      {/* SOURCE POSTS USED FOR INSIGHTS */}
       <section className="trends-content-section">
         <div className="trends-section-heading">
           <div>
             <div className="trends-card-kicker">
               <MessageCircle size={12} />
-              RECENT CONTENT
+              SOURCE POSTS USED
             </div>
 
             <h2>
-              Content your market is engaging with.
+              Posts we analyzed to give you these insights.
             </h2>
           </div>
 
           <span>
-            INSTAGRAM FEED
+            {posts.length} REAL POSTS
           </span>
         </div>
 
         <div className="trends-content-grid">
-          {posts.slice(0, 4).map((post, index) => (
+          {posts.slice(0, 8).map((post, index) => (
             <PostCard
               key={
                 post.id ||
@@ -648,7 +598,56 @@ export default function TrendFeed({
 
               <p>
                 {trends.apify_error ||
-                  'No relevant Instagram posts are available to display. Check your target hashtags and brand description, then try again.'}
+                  'No relevant Instagram posts are available to display yet.'}
+              </p>
+            </div>
+          )}
+        </div>
+      </section>
+
+      {/* TRENDING HASHTAGS TO TRY (SECONDARY SECTION AT BOTTOM) */}
+      <section className="trends-dashboard-card" style={{ marginTop: 20 }}>
+        <div className="trends-dashboard-header">
+          <div>
+            <div className="trends-card-kicker">
+              <TrendingUp size={12} />
+              HASHTAGS TO TRY
+            </div>
+
+            <h2>
+              Trending hashtags you can try.
+            </h2>
+
+            <p>
+              Secondary hashtag ideas observed across the analyzed posts in your category.
+            </p>
+          </div>
+
+          <div className="trends-count-pill">
+            {topTags.length} hashtags
+          </div>
+        </div>
+
+        <div className="trends-topic-list">
+          {visibleTopTags.map((item, index) => (
+            <TrendCard
+              key={item.tag || item.hashtag || index}
+              tag={item.tag || item.hashtag}
+              engagement={item.avg_engagement}
+              count={item.count}
+              index={index}
+              maxEngagement={maxEngagement}
+            />
+          ))}
+
+          {topTags.length === 0 && (
+            <div className="trends-empty">
+              <Sparkles size={22} />
+
+              <p>
+                {trends.apify_error
+                  ? 'Trending hashtags could not be extracted from the available data.'
+                  : 'No hashtag suggestions available yet.'}
               </p>
             </div>
           )}

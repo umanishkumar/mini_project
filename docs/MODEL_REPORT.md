@@ -1,18 +1,18 @@
 # BrandPulse Phase 2 Model & Evaluation Report
 
-_Generated directly by `scripts/train_models.py` at 2026-12-19T19:46:26.331639+00:00_
+_Generated directly by `scripts/train_models.py` at 2026-12-21T06:34:09.850398+00:00_
 
 ## 1. Guard Model Summary
-- Dataset rows: **998** | Accuracy: **0.99** | Macro-F1: **0.9832**
+- Dataset rows: **1262** | Accuracy: **0.996** | Macro-F1: **0.9926**
 - Artifact: `C:\Users\Manish Kumar U\.gemini\antigravity\scratch\Brandpulse\brandpulse\guardrails\artifacts\guard_model.joblib`
 
-## 2. Phase 2 Classifiers (Held-Out Gold Set)
+## 2. Phase 2 Classifiers (Held-Out Gold Set — `data_source=synthetic`)
 
-Model Version: `1.0.0` | Default Confidence Threshold: `0.6`
+Model Version: `1.0.0` | Default Confidence Threshold: `0.6` | Data Source: `synthetic`
 
-### 2.1 Sentiment Classifier (Comments: English + Hinglish)
-- Train size: **1275** | Gold size: **300**
-- Accuracy: **0.5733** | Macro-F1: **0.561**
+### 2.1 Sentiment Classifier (Comments: English + Hinglish) `[data_source=synthetic]`
+- Train size: **1275** | Gold size: **300** (`data_source=synthetic`)
+- Accuracy: **0.5733** (`synthetic`) | Macro-F1: **0.561** (`synthetic`)
 - English Macro-F1: **0.3721** | Hinglish Macro-F1: **0.7441**
 - Baselines -> Majority Macro-F1: **0.1667** | Keyword Rule Macro-F1: **0.1773**
 - Tuned Confidence Threshold: **0.6**
@@ -30,9 +30,9 @@ Model Version: `1.0.0` | Default Confidence Threshold: `0.6`
 | `negative` | 42 | 36 | 22 |
 | `neutral` | 9 | 0 | 91 |
 
-### 2.2 Content Category Classifier (Purpose)
-- Train size: **1275** | Gold size: **300**
-- Accuracy: **1.0** | Macro-F1: **1.0**
+### 2.2 Content Category Classifier (Purpose) `[data_source=synthetic]`
+- Train size: **1275** | Gold size: **300** (`data_source=synthetic`)
+- Accuracy: **1.0** (`synthetic`) | Macro-F1: **1.0** (`synthetic`)
 - Baselines -> Majority Macro-F1: **0.0667** | Keyword Rule Macro-F1: **0.0561**
 - Tuned Confidence Threshold: **0.6**
 
@@ -53,9 +53,9 @@ Model Version: `1.0.0` | Default Confidence Threshold: `0.6`
 | `opinion_review` | 0 | 0 | 0 | 60 | 0 |
 | `personal_story` | 0 | 0 | 0 | 0 | 60 |
 
-### 2.3 Content Format Classifier (Presentation + Media Type)
-- Train size: **1275** | Gold size: **300**
-- Accuracy: **0.67** | Macro-F1: **0.6498**
+### 2.3 Content Format Classifier (Presentation + Media Type) `[data_source=synthetic]`
+- Train size: **1275** | Gold size: **300** (`data_source=synthetic`)
+- Accuracy: **0.67** (`synthetic`) | Macro-F1: **0.6498** (`synthetic`)
 - Baselines -> Majority Macro-F1: **0.0281** | Keyword Rule Macro-F1: **0.0281**
 - Tuned Confidence Threshold: **0.6**
 
@@ -100,9 +100,15 @@ Model Version: `1.0.0` | Default Confidence Threshold: `0.6`
 | `tech_gadgets` | 0.0000 |
 
 ## 5. Competitor Discovery Evaluation (`data/eval/competitors.csv`)
+- Data Source: **`synthetic`**
 - Brands evaluated: **10** | Total candidates: **100**
-- Precision@5 (Relevance Ranking): **1.0**
-- Precision@5 (Follower-Count Baseline): **0.0**
+- Precision@5 (Relevance Ranking): **1.0** (`synthetic`)
+- Precision@5 (Follower-Count Baseline): **0.0** (`synthetic`)
+
+## 5b. Out-of-Template Evaluation (`scripts/eval_models_ood.py`, `data_source=handwritten_ood`)
+- Sentiment: accuracy **0.708**, macro-F1 **0.695** (n=24)
+- Category: accuracy **0.733**, macro-F1 **0.733** (n=15)
+- Format: accuracy **0.750**, macro-F1 **0.767** (n=12)
 
 ## 6. Topic Clustering Coherence Check (20 Topics Across 5 Domains)
 

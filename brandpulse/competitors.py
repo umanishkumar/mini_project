@@ -178,8 +178,14 @@ def discover_competitors(
             fetch_error = str(exc)
 
     if not posts:
-        # Fallback to already-collected public posts in store
-        posts = db.find("processed_posts", query={"brand_id": brand_id}) or db.find("raw_posts", query={"brand_id": brand_id})
+        # Fallback to already-collected public posts in store (brand pool or domain pool)
+        domain_key = resolve_domain_key(brand_profile.get("industry"))
+        posts = (
+            db.find("processed_posts", query={"brand_id": brand_id})
+            or db.find("raw_posts", query={"brand_id": brand_id})
+            or db.find("processed_posts", query={"domain": domain_key})
+            or db.find("processed_posts", limit=100)
+        )
 
     by_handle: dict[str, list[dict[str, Any]]] = defaultdict(list)
     for p in posts or []:

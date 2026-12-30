@@ -98,7 +98,7 @@ class OnboardingConfirmRequest(BaseModel):
     market: str = "India"
     niche: str = ""
     tone: str = "Bold, Gen-Z"
-    goals: str = "Awareness and community growth"
+    goals: Any = "Awareness and community growth"
     competitors: list[str] = []
     hashtags: list[str] = []
     description: str = ""
