@@ -78,9 +78,10 @@ export default function ModelPage({ brand }) {
                 <p className="text-xs text-amber-700">Not trained yet. Run scripts/train_models.py.</p>
               ) : (
                 <div className="space-y-1.5 text-xs text-slate-600">
-                  <div><strong>Train / Gold size:</strong> {m.train_size ?? '—'} / {m.gold_size ?? '—'}</div>
-                  <div><strong>Gold Macro-F1:</strong> <span className="font-semibold text-indigo-600">{m.macro_f1 ?? '—'}</span></div>
-                  <div><strong>Gold Accuracy:</strong> {m.accuracy ?? '—'}</div>
+                  <div><strong>Train / Synthetic Gold size:</strong> {m.train_size ?? '—'} / {m.gold_size ?? '—'}</div>
+                  <div><strong>Synthetic Macro-F1:</strong> <span className="font-semibold text-indigo-600">{m.macro_f1 ?? '—'}</span> <span className="text-[11px] text-amber-700">(Simulated/template)</span></div>
+                  <div><strong>Synthetic Accuracy:</strong> {m.accuracy ?? '—'}</div>
+                  <div className="text-[11px] text-amber-700"><strong>Real-Gold Status:</strong> Not enough real data (&lt;100 verified rows)</div>
                   <div><strong>Majority / Keyword F1:</strong> {m.majority_baseline_macro_f1 ?? '—'} / {m.keyword_baseline_macro_f1 ?? '—'}</div>
                   {key === 'sentiment' && (
                     <div><strong>EN / Hinglish F1:</strong> {m.english_macro_f1 ?? '—'} / {m.hinglish_macro_f1 ?? '—'}</div>

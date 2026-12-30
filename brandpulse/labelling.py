@@ -31,6 +31,7 @@ from ml.monitoring import (
     _predictions_path,
     _review_queue_path,
     allowed_labels,
+    get_gold_dir,
     log_prediction,
     resolve_review_item,
 )
@@ -267,12 +268,13 @@ def auto_label_posts(
 
 
 def _gold_csv_for_task(task: str, gold_dir: Path = GOLD_DIR) -> Path:
+    resolved_dir = get_gold_dir(gold_dir)
     t = task.strip().lower()
     if t == "sentiment":
-        return gold_dir / "real_comments.csv"
+        return resolved_dir / "real_comments.csv"
     if t == "hook":
-        return gold_dir / "real_hooks.csv"
-    return gold_dir / "real_posts.csv"
+        return resolved_dir / "real_hooks.csv"
+    return resolved_dir / "real_posts.csv"
 
 
 def count_real_gold_rows(task: str, gold_dir: Path = GOLD_DIR) -> int:
@@ -280,11 +282,16 @@ def count_real_gold_rows(task: str, gold_dir: Path = GOLD_DIR) -> int:
     if not path.exists():
         return 0
     classes = allowed_labels(task) or set()
+    t = task.strip().lower()
     count = 0
     with path.open("r", encoding="utf-8", newline="") as f:
         for row in csv.DictReader(f):
             txt = (row.get("text") or row.get("caption") or row.get("hook") or "").strip()
-            lbl = (row.get("label") or row.get(task) or "").strip().lower()
+            if t == "hook":
+                raw_lbl = row.get("hook_type") or row.get("label") or ""
+            else:
+                raw_lbl = row.get("label") or row.get(t) or ""
+            lbl = raw_lbl.strip().lower()
             if txt and lbl in classes:
                 count += 1
     return count

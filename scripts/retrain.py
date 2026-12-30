@@ -133,20 +133,48 @@ def load_verified_rows(task: str, path: Path | None = None) -> list[dict[str, An
     return rows
 
 
-def _load_real_gold(task: str, real_gold_path: Optional[Path] = None) -> tuple[list[str], list[str]]:
-    path = real_gold_path or TASK_CONFIG[task]["real_gold"]
+def _gold_dir() -> Path:
+    env_gold = os.environ.get("BRANDPULSE_GOLD_DIR", "").strip()
+    if env_gold:
+        return Path(env_gold)
+    return ROOT / "data" / "gold"
+
+
+def _load_real_gold_with_stats(task: str, real_gold_path: Optional[Path] = None) -> tuple[list[str], list[str], dict[str, int]]:
+    cfg_path = TASK_CONFIG[task]["real_gold"]
+    path = real_gold_path or (_gold_dir() / cfg_path.name)
     classes = set(TASK_CONFIG[task]["classes"])
+    stats = {"total_rows": 0, "valid_rows": 0, "empty_labels_ignored": 0, "invalid_labels_ignored": 0, "empty_text_ignored": 0}
     if not path.exists():
-        return [], []
+        return [], [], stats
     xs: list[str] = []
     ys: list[str] = []
     with path.open("r", encoding="utf-8", newline="") as f:
         for row in csv.DictReader(f):
+            stats["total_rows"] += 1
             txt = (row.get("text") or row.get("caption") or row.get("hook") or "").strip()
-            lbl = (row.get("label") or row.get(task) or "").strip().lower()
-            if txt and lbl in classes:
-                xs.append(txt)
-                ys.append(lbl)
+            if task == "hook":
+                raw_lbl = row.get("hook_type") or row.get("label") or ""
+            else:
+                raw_lbl = row.get("label") or row.get(task) or ""
+            lbl = (raw_lbl or "").strip().lower()
+            if not txt:
+                stats["empty_text_ignored"] += 1
+                continue
+            if not lbl:
+                stats["empty_labels_ignored"] += 1
+                continue
+            if lbl not in classes:
+                stats["invalid_labels_ignored"] += 1
+                continue
+            xs.append(txt)
+            ys.append(lbl)
+            stats["valid_rows"] += 1
+    return xs, ys, stats
+
+
+def _load_real_gold(task: str, real_gold_path: Optional[Path] = None) -> tuple[list[str], list[str]]:
+    xs, ys, _ = _load_real_gold_with_stats(task, real_gold_path=real_gold_path)
     return xs, ys
 
 
@@ -179,8 +207,12 @@ def should_promote(
     champ_pc = champion_metrics.get("per_class") or {}
     chall_pc = challenger_metrics.get("per_class") or {}
     for cls, cm in champ_pc.items():
+        if isinstance(cm, dict) and cm.get("f1") is None:
+            continue
         c_old = float(cm.get("f1", 0.0)) if isinstance(cm, dict) else float(cm)
         c_new_raw = chall_pc.get(cls, 0.0)
+        if isinstance(c_new_raw, dict) and c_new_raw.get("f1") is None:
+            continue
         c_new = float(c_new_raw.get("f1", 0.0)) if isinstance(c_new_raw, dict) else float(c_new_raw)
         if c_old - c_new > max_class_drop:
             reasons.append(f"Class '{cls}' F1 dropped by {c_old - c_new:.4f} (> {max_class_drop:.2f}).")
@@ -188,27 +220,69 @@ def should_promote(
     return len(reasons) == 0, reasons
 
 
-def _eval_pipeline(pipe, texts: list[str], labels: list[str], class_order: tuple[str, ...]) -> dict[str, Any]:
+def _eval_pipeline(
+    pipe,
+    texts: list[str],
+    labels: list[str],
+    class_order: tuple[str, ...],
+    min_class_rows: int = 10,
+) -> dict[str, Any]:
+    from collections import Counter
     from labelling import bootstrap_macro_f1_ci, wilson_interval
-    from sklearn.metrics import accuracy_score
 
     preds = list(pipe.predict(texts))
-    macro, f1_lo, f1_hi = bootstrap_macro_f1_ci(labels, preds, class_order)
+    counts = Counter(labels)
+    included_classes = tuple(cls for cls in class_order if counts.get(cls, 0) >= min_class_rows)
+    excluded_classes = [cls for cls in class_order if counts.get(cls, 0) < min_class_rows]
+
+    eval_classes = included_classes if included_classes else tuple(cls for cls in class_order if counts.get(cls, 0) > 0)
+    if eval_classes:
+        macro, f1_lo, f1_hi = bootstrap_macro_f1_ci(labels, preds, eval_classes)
+    else:
+        macro, f1_lo, f1_hi = 0.0, 0.0, 0.0
+
     correct = sum(1 for a, b in zip(labels, preds) if a == b)
     acc, acc_lo, acc_hi = wilson_interval(correct, len(labels))
-    per_cls = {}
+    per_cls: dict[str, Any] = {}
     for cls in class_order:
-        f1_c = float(f1_score(labels, preds, labels=[cls], average="macro", zero_division=0))
-        per_cls[cls] = {"f1": round(f1_c, 4)}
+        n_c = int(counts.get(cls, 0))
+        if n_c < min_class_rows:
+            per_cls[cls] = {"f1": None, "n": n_c, "status": f"too few rows (n={n_c})"}
+        else:
+            f1_c = float(f1_score(labels, preds, labels=[cls], average="macro", zero_division=0))
+            per_cls[cls] = {"f1": round(f1_c, 4), "n": n_c, "status": "ok"}
     return {
         "macro_f1": macro,
         "macro_f1_ci": [f1_lo, f1_hi],
+        "included_classes": list(included_classes),
+        "excluded_classes": excluded_classes,
+        "min_class_rows_for_macro": min_class_rows,
         "accuracy": acc,
         "accuracy_ci": [acc_lo, acc_hi],
         "n": len(labels),
         "metric_origin": "REAL-GOLD",
         "per_class": per_cls,
     }
+
+
+def _compute_recency_weights(rows: list[dict[str, Any]], half_life_days: float = 60.0) -> list[float]:
+    now = datetime.now(timezone.utc)
+    hl = max(1.0, float(half_life_days))
+    weights: list[float] = []
+    for r in rows:
+        ts_raw = r.get("verified_at") or r.get("published_at") or r.get("collected_at") or r.get("timestamp")
+        w = 1.0
+        if ts_raw:
+            try:
+                dt = datetime.fromisoformat(str(ts_raw).replace("Z", "+00:00"))
+                if dt.tzinfo is None:
+                    dt = dt.replace(tzinfo=timezone.utc)
+                age_days = max(0.0, (now - dt).total_seconds() / 86400.0)
+                w = 0.5 ** (age_days / hl)
+            except Exception:
+                w = 1.0
+        weights.append(round(max(0.05, w), 4))
+    return weights
 
 
 def run_retrain(
@@ -274,9 +348,18 @@ def run_retrain(
     base_x, base_y = _build_base_train(task)
     chall_x = base_x + [r["text"] for r in verified_rows] + [r["text"] for r in llm_pseudo]
     chall_y = base_y + [r["label"] for r in verified_rows] + [r["label"] for r in llm_pseudo]
+    half_life = float(os.environ.get("RETRAIN_RECENCY_HALF_LIFE_DAYS", "60") or "60")
+    sample_weights = (
+        [1.0] * len(base_x)
+        + _compute_recency_weights(verified_rows, half_life_days=half_life)
+        + [0.5] * len(llm_pseudo)
+    )
 
     chall_pipe = _build_text_pipeline(seed=42)
-    chall_pipe.fit(chall_x, chall_y)
+    try:
+        chall_pipe.fit(chall_x, chall_y, clf__sample_weight=sample_weights)
+    except Exception:
+        chall_pipe.fit(chall_x, chall_y)
 
     now_iso = datetime.now(timezone.utc).isoformat()
     state[task] = {
@@ -284,16 +367,18 @@ def run_retrain(
         "rows_used_in_last_train": len(chall_x),
         "verified_count_at_last_train": len(verified_rows),
         "llm_pseudo_used": len(llm_pseudo),
+        "recency_half_life_days": half_life,
     }
     _save_retrain_state(state)
 
     # Compare champion and challenger on real gold set ONLY
-    gold_x, gold_y = _load_real_gold(task, real_gold_path=real_gold_path)
+    gold_x, gold_y, gold_stats = _load_real_gold_with_stats(task, real_gold_path=real_gold_path)
     if len(gold_x) < min_real_gold:
         return {
             "status": "kept_champion",
             "promoted": False,
             "reasons": [f"Real gold set has {len(gold_x)} rows (< {min_real_gold} required for promotion)."],
+            "gold_stats": gold_stats,
             "champion_eval": None,
             "challenger_eval": None,
             "verified_new_used": len(verified_rows),
@@ -344,6 +429,7 @@ def run_retrain(
         "status": "promoted" if promote else "kept_champion",
         "promoted": promote,
         "reasons": reasons,
+        "gold_stats": gold_stats,
         "champion_eval": champ_eval,
         "challenger_eval": chall_eval,
         "verified_new_used": len(verified_rows),

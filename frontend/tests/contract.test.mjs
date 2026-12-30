@@ -71,9 +71,32 @@ const samples = {
   predictModel: [{ text: 'hello' }], getPreferences: ['b1'],
   recordPreferenceSignal: ['b1', { signal: 'like' }], updatePreferences: ['b1', {}, true],
   resetPreferences: ['b1'], getReplayEvaluation: [5],
+  getAdminPipelineOverview: [], startAdminPipeline: [], stopAdminPipeline: [],
+  runAdminPipelineSlot: ['tech_gadgets'], forceAdminRetrain: ['category'],
+  resolveAdminReview: ['r1', 'educational', 'admin'], dismissAdminReview: ['r1'],
 }
 
+const PAUSED_API_METHODS = new Set([
+  'submitFeedback',
+  'getModelWeights',
+  'discoverCompetitors',
+  'confirmCompetitor',
+  'getCompetitors',
+  'planIntelligence',
+  'getPreferences',
+  'recordPreferenceSignal',
+  'updatePreferences',
+  'resetPreferences',
+  'getReplayEvaluation',
+])
+
+const ENABLE_PAUSED = process.env.VITE_ENABLE_PAUSED === 'true'
+
 for (const [name, fn] of Object.entries(api)) {
+  if (!ENABLE_PAUSED && PAUSED_API_METHODS.has(name)) {
+    test(`api.${name} matches backend contract`, { skip: 'paused feature' }, () => {})
+    continue
+  }
   test(`api.${name} matches backend contract`, async () => {
     assert.ok(samples[name], `no sample args for api.${name} - add one to this test`)
     calls = []
@@ -105,6 +128,7 @@ test('every backend /api route is reachable from api.js', async () => {
   const seen = new Set()
   for (const [name, fn] of Object.entries(api)) {
     if (name === 'downloadUrl') continue
+    if (!ENABLE_PAUSED && PAUSED_API_METHODS.has(name)) continue
     calls = []
     await fn(...samples[name])
     seen.add(`${calls[0].method} ${calls[0].url.split('?')[0]}`)

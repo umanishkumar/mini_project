@@ -4,16 +4,17 @@ import { api, setAuthToken, AUTH_EXPIRED_EVENT } from './api.js'
 import BrandSetup from './components/BrandSetup.jsx'
 import TrendFeed from './components/TrendFeed.jsx'
 import IdeaCards from './components/IdeaCards.jsx'
-const VideoStudio = lazy(() => import('./components/VideoStudio.jsx'))
-const DirectScriptStudio = lazy(() => import('./components/DirectScriptStudio.jsx'))
+const ENABLE_PAUSED = import.meta.env.VITE_ENABLE_PAUSED === 'true'
+const VideoStudio = ENABLE_PAUSED ? lazy(() => import('./components/VideoStudio.jsx')) : null
+const DirectScriptStudio = ENABLE_PAUSED ? lazy(() => import('./components/DirectScriptStudio.jsx')) : null
 const CreatorStudioPanel = lazy(() => import('./components/CreatorStudioPanel.jsx'))
 const BrandOnboarding = lazy(() => import('./components/BrandOnboarding.jsx'))
 const DataStatusPage = lazy(() => import('./components/DataStatusPage.jsx'))
-const CompetitorsPage = lazy(() => import('./components/CompetitorsPage.jsx'))
+const CompetitorsPage = ENABLE_PAUSED ? lazy(() => import('./components/CompetitorsPage.jsx')) : null
 const ModelPage = lazy(() => import('./components/ModelPage.jsx'))
 const AdminPipelinePage = lazy(() => import('./components/AdminPipelinePage.jsx'))
 import LoginScreen from './components/LoginScreen.jsx'
-import IntelligenceRadar from './components/IntelligenceRadar.jsx'
+const IntelligenceRadar = ENABLE_PAUSED ? lazy(() => import('./components/IntelligenceRadar.jsx')) : null
 import ContentPolicyModal from './components/ContentPolicyModal.jsx'
 
 import {
@@ -49,7 +50,7 @@ const NAV_ITEMS = [
   { id: 2, label: 'Trends', icon: TrendingUp },
   { id: 3, label: 'Ideas', icon: Lightbulb },
   { id: 5, label: 'Script Studio', icon: FileText },
-  { id: 7, label: 'Competitors', icon: BarChart3 },
+  ...(ENABLE_PAUSED ? [{ id: 7, label: 'Competitors', icon: BarChart3 }] : []),
   { id: 6, label: 'Data Status', icon: Database, adminOnly: true },
   { id: 8, label: 'Models', icon: Sparkles, adminOnly: true },
   { id: 9, label: 'Admin Pipeline', icon: Activity, adminOnly: true },
@@ -117,13 +118,14 @@ function Sidebar({ step, onNavigate, brand, session, onSwitchMode, onLogout, onO
               item.id === 8 ||
               (item.id === 9 && session?.is_admin) ||
               (item.id === 2 && brand) ||
-              (item.id === 3 && brand) ||
+              (item.id === 3 && brand && ideas?.length > 0) ||
               (item.id === 4 && brand)
 
             return (
               <button
                 key={item.id}
                 type="button"
+                aria-label={item.label}
                 className={`sidebar-nav-item ${active ? 'active' : ''
                   }`}
                 disabled={!available}
@@ -156,14 +158,16 @@ function Sidebar({ step, onNavigate, brand, session, onSwitchMode, onLogout, onO
 
         <div className="sidebar-divider" />
 
-        <button
-          type="button"
-          className="sidebar-nav-item"
-          onClick={onSwitchMode}
-        >
-          <Repeat size={17} strokeWidth={1.9} />
-          <span>{session?.mode === 'script_only' ? 'Switch to Full Suite' : 'Script-Only Mode'}</span>
-        </button>
+        {ENABLE_PAUSED && (
+          <button
+            type="button"
+            className="sidebar-nav-item"
+            onClick={onSwitchMode}
+          >
+            <Repeat size={17} strokeWidth={1.9} />
+            <span>{session?.mode === 'script_only' ? 'Switch to Full Suite' : 'Script-Only Mode'}</span>
+          </button>
+        )}
 
         <button
           type="button"
@@ -226,6 +230,9 @@ function Topbar({ step, brand, onOpenGuard }) {
     'Video production guide',
     'Direct Script Studio',
     'Data & Freshness Status',
+    'Competitor Discovery',
+    'ML Models & Evaluation',
+    'Admin Pipeline',
   ]
 
   return (
@@ -488,11 +495,17 @@ function Overview({
             <span><i /> Content direction</span>
           </div>
         </div>
-        <IntelligenceRadar
-          brandName={brand?.name}
-          signals={trendSignals}
-        />
-        <div className="overview-radar-caption">DIAGNOSTIC RADAR / BRANDPULSE</div>
+        {ENABLE_PAUSED && IntelligenceRadar && (
+          <Suspense fallback={null}>
+            <IntelligenceRadar
+              brandName={brand?.name}
+              signals={trendSignals}
+            />
+          </Suspense>
+        )}
+        <div className="overview-radar-caption">
+          {ENABLE_PAUSED ? 'DIAGNOSTIC RADAR / BRANDPULSE' : 'CORE WORKFLOW: COLLECT -> CLEAN -> CLASSIFY -> TRENDS -> IDEAS'}
+        </div>
       </section>
 
       {/* METRICS */}
@@ -1310,6 +1323,9 @@ export default function App() {
   // ==========================================================
 
   function handleNavigate(target) {
+    if (typeof window !== 'undefined' && window.scrollTo) {
+      window.scrollTo(0, 0)
+    }
 
     // Overview
     if (target === 0) {
@@ -1467,7 +1483,7 @@ export default function App() {
     // VIDEO
     // --------------------------------------------------------
 
-    if (step === 4) {
+    if (step === 4 && ENABLE_PAUSED && VideoStudio) {
 
       return (
         <VideoStudio
@@ -1503,7 +1519,7 @@ export default function App() {
       )
     }
 
-    if (step === 7) {
+    if (step === 7 && ENABLE_PAUSED && CompetitorsPage) {
       return (
         <CompetitorsPage
           brand={brand}
@@ -1558,7 +1574,7 @@ export default function App() {
 
         <main className="dashboard-content">
 
-          {step > 0 && (
+          {step > 0 && step <= 5 && (
             <WorkflowProgress
               step={step}
             />

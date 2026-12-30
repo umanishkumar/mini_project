@@ -28,10 +28,11 @@ from collector import (
 )
 from competitors import analyze_confirmed_competitor, discover_competitors
 from domains import load_domains
+from feature_flags import paused_features_enabled
 from guardrails.dependency import guard_input_dependency
 from guardrails.guard_model import guard_model
 from guardrails.policy import to_human_readable
-from guardrails.schemas import normalize_text
+from guardrails.schemas import ALLOWED_TONES, map_to_allowed_tones, normalize_text
 from ml.classifiers import (
     CATEGORY_MODEL_PATH,
     FORMAT_MODEL_PATH,
@@ -54,6 +55,7 @@ from onboarding import ONBOARDING_INDUSTRIES, extract_brand_dna
 from storage.store import store
 
 router = APIRouter(tags=["BrandPulse Intelligence Layer"])
+paused_router = APIRouter(tags=["BrandPulse Paused Features"])
 
 _fetch_apify_fn: Optional[Callable[[list[str]], tuple[list[dict[str, Any]], Optional[str]]]] = None
 
@@ -187,7 +189,7 @@ def auth_login(payload: LoginRequest, request: Request):
     return login_user(payload, client_ip=extract_client_ip(request))
 
 
-@router.post("/api/feedback", dependencies=[Depends(get_current_user), Depends(guard_input_dependency)])
+@paused_router.post("/api/feedback", dependencies=[Depends(get_current_user), Depends(guard_input_dependency)])
 def submit_feedback(payload: FeedbackRequest, current_user: Optional[dict] = Depends(get_current_user)):
     resolved_bid = assert_brand_ownership(current_user, payload.brand_id)
     ev = record_feedback(
@@ -204,7 +206,7 @@ def submit_feedback(payload: FeedbackRequest, current_user: Optional[dict] = Dep
     return {"status": "recorded", "event": ev, "weights": weights}
 
 
-@router.get("/api/model/weights")
+@paused_router.get("/api/model/weights")
 def get_model_weights(brand_name: Optional[str] = None, brand_id: Optional[str] = None):
     return compute_weights(brand_name=brand_name, brand_id=brand_id)
 
@@ -217,6 +219,7 @@ def onboarding_extract(payload: OnboardingExtractRequest):
         "brand_id": payload.brand_id or make_brand_id(payload.brand_name),
         "dna": dna,
         "industries": list(ONBOARDING_INDUSTRIES),
+        "allowed_tones": list(ALLOWED_TONES),
     }
 
 
@@ -224,6 +227,7 @@ def onboarding_extract(payload: OnboardingExtractRequest):
 def onboarding_confirm(payload: OnboardingConfirmRequest):
     b_id = payload.brand_id or make_brand_id(payload.brand_name)
     profile = payload.model_dump()
+    profile["tone"] = ", ".join(map_to_allowed_tones(profile.get("tone"), max_tones=3))
     profile["brand_id"] = b_id
     profile["name"] = payload.brand_name
     store.upsert_one("brand_profiles", {"brand_id": b_id}, profile)
@@ -238,11 +242,14 @@ def onboarding_confirm(payload: OnboardingConfirmRequest):
 
 @router.get("/api/data/status", dependencies=[Depends(require_admin)])
 def data_status(brand_id: Optional[str] = None):
-    from worker import get_worker_status
-
     status = store.get_data_status(brand_id=brand_id)
     status["scheduler"] = get_scheduler_status()
-    status["worker"] = get_worker_status()
+    if paused_features_enabled():
+        from worker import get_worker_status
+
+        status["worker"] = get_worker_status()
+    else:
+        status["worker"] = {"status": "paused", "replaced_by": "live_pipeline"}
     return status
 
 
@@ -308,7 +315,7 @@ def list_domains():
     return {"domains": items, "artifacts_ready": artifacts_ready}
 
 
-@router.post("/api/competitors/discover", dependencies=[Depends(get_current_user), Depends(guard_input_dependency)])
+@paused_router.post("/api/competitors/discover", dependencies=[Depends(get_current_user), Depends(guard_input_dependency)])
 def api_discover_competitors(payload: CompetitorDiscoverRequest, current_user: Optional[dict] = Depends(get_current_user)):
     """Discover potential competitors for a confirmed brand profile, ranked strictly by relevance."""
     resolved_bid = assert_brand_ownership(current_user, payload.brand_id) or payload.brand_id
@@ -324,7 +331,7 @@ def api_discover_competitors(payload: CompetitorDiscoverRequest, current_user: O
     return discover_competitors(profiles[0], fetch_fn=_fetch_apify_fn, store_instance=store)
 
 
-@router.post("/api/competitors/confirm", dependencies=[Depends(get_current_user), Depends(guard_input_dependency)])
+@paused_router.post("/api/competitors/confirm", dependencies=[Depends(get_current_user), Depends(guard_input_dependency)])
 def api_confirm_competitor(payload: CompetitorConfirmRequest, current_user: Optional[dict] = Depends(get_current_user)):
     """Confirm, reject, or manually add a competitor; run deep analysis only on confirmed ones."""
     resolved_bid = assert_brand_ownership(current_user, payload.brand_id) or payload.brand_id
@@ -377,7 +384,7 @@ def api_confirm_competitor(payload: CompetitorConfirmRequest, current_user: Opti
     }
 
 
-@router.get("/api/competitors")
+@paused_router.get("/api/competitors")
 def api_list_competitors(brand_id: str, current_user: Optional[dict] = Depends(get_current_user)):
     """List confirmed and rejected competitors for a brand."""
     resolved_bid = assert_brand_ownership(current_user, brand_id) or brand_id
@@ -503,14 +510,14 @@ def api_hook_performance(domain: Optional[str] = None):
 # Phase 3: Brand Preference Profile & Offline Replay Evaluation
 # ---------------------------------------------------------------------------
 
-@router.get("/api/preferences/{brand_id}")
+@paused_router.get("/api/preferences/{brand_id}")
 def api_get_preferences(brand_id: str, current_user: Optional[dict] = Depends(get_current_user)):
     """View a brand's preference profile (tone, length, humour, hook_style, formats, topics)."""
     resolved_bid = assert_brand_ownership(current_user, brand_id) or brand_id
     return get_preferences(resolved_bid)
 
 
-@router.post("/api/preferences/{brand_id}/signal", dependencies=[Depends(get_current_user), Depends(guard_input_dependency)])
+@paused_router.post("/api/preferences/{brand_id}/signal", dependencies=[Depends(get_current_user), Depends(guard_input_dependency)])
 def api_record_preference_signal(
     brand_id: str,
     payload: PreferenceSignalRequest,
@@ -526,7 +533,7 @@ def api_record_preference_signal(
     )
 
 
-@router.put("/api/preferences/{brand_id}", dependencies=[Depends(get_current_user), Depends(guard_input_dependency)])
+@paused_router.put("/api/preferences/{brand_id}", dependencies=[Depends(get_current_user), Depends(guard_input_dependency)])
 def api_edit_preferences(
     brand_id: str,
     payload: PreferenceEditRequest,
@@ -541,7 +548,7 @@ def api_edit_preferences(
     )
 
 
-@router.post("/api/preferences/{brand_id}/reset")
+@paused_router.post("/api/preferences/{brand_id}/reset")
 def api_reset_preferences(brand_id: str, current_user: Optional[dict] = Depends(get_current_user)):
     """Reset a brand's preference profile back to clean defaults."""
     resolved_bid = assert_brand_ownership(current_user, brand_id) or brand_id
@@ -615,7 +622,7 @@ def api_system_status():
     }
 
 
-@router.get("/api/evaluation/replay")
+@paused_router.get("/api/evaluation/replay")
 def api_offline_replay_evaluation(k: int = 5):
     """Offline replay of logged + simulated feedback reporting Approval Rate & NDCG@5 before vs after."""
     return evaluate_offline_replay(k=k)

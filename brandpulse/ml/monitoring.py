@@ -29,6 +29,15 @@ REVIEW_QUEUE_LOG = _DEFAULT_REVIEW_QUEUE_LOG
 VERIFIED_NEW_LOG = _DEFAULT_VERIFIED_NEW_LOG
 GOLD_DIR = ROOT / "data" / "gold"
 
+
+def get_gold_dir(gold_dir: Optional[Path] = None) -> Path:
+    if gold_dir is not None and gold_dir != GOLD_DIR:
+        return gold_dir
+    env_gold = os.environ.get("BRANDPULSE_GOLD_DIR", "").strip()
+    if env_gold:
+        return Path(env_gold)
+    return GOLD_DIR
+
 SECOND_REVIEW_SAMPLE_RATE = float(os.environ.get("SECOND_REVIEW_SAMPLE_RATE", "0.15"))
 
 _LOCK = threading.Lock()
@@ -186,7 +195,7 @@ def log_prediction(
     pred_id = f"pred_{uuid.uuid4().hex[:12]}"
     now = datetime.now(timezone.utc).isoformat()
     disagreed = bool(llm_label and llm_label != label)
-    low_conf = float(confidence) < threshold
+    low_conf = float(confidence) < threshold or source in ("llm_fallback", "ml_low_confidence")
 
     row = {
         "id": pred_id,

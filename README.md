@@ -205,58 +205,53 @@ The selected concept can be taken into the video-generation workflow.
 
 # 🔌 Backend API
 
-The FastAPI backend exposes 44 paths (47 operations, generated from `frontend/contract/openapi.json`):
+The FastAPI backend focuses on the core 5-stage workflow (see [docs/PROJECT_OVERVIEW.md](docs/PROJECT_OVERVIEW.md)). By default (`PAUSED_FEATURES_ENABLED=false`), paused routes are hidden from OpenAPI — see [docs/PAUSED_FEATURES.md](docs/PAUSED_FEATURES.md) to re-enable them.
 
+### Active Endpoints (default)
 | Method | Path | Summary |
 |---|---|---|
-| `POST` | `/api/intelligence/plan` | Create Intelligence Plan |
 | `GET` | `/api/guard/policy` | Guard Policy |
 | `GET` | `/api/guard/status` | Guard Status |
 | `POST` | `/api/guard/check` | Guard Check |
 | `POST` | `/api/auth/signup` | Auth Signup |
 | `POST` | `/api/auth/login` | Auth Login |
-| `POST` | `/api/feedback` | Submit Feedback |
-| `GET` | `/api/model/weights` | Get Model Weights |
 | `POST` | `/api/onboarding/extract` | Onboarding Extract |
 | `POST` | `/api/onboarding/confirm` | Onboarding Confirm |
-| `GET` | `/api/data/status` | Data Status |
-| `POST` | `/api/collector/run` | Run Collector Now |
+| `GET` | `/api/data/status` | Data Status (admin) |
+| `GET` | `/api/data/freshness` | Data Freshness |
+| `POST` | `/api/collector/run` | Run Collector Now (admin) |
 | `GET` | `/api/domains` | List Domains |
-| `POST` | `/api/competitors/discover` | Api Discover Competitors |
-| `POST` | `/api/competitors/confirm` | Api Confirm Competitor |
-| `GET` | `/api/competitors` | Api List Competitors |
-| `POST` | `/api/trends/serve-refresh` | Api Serve Then Refresh |
-| `GET` | `/api/trends/refresh-status/{brand_id}` | Api Refresh Status |
-| `GET` | `/api/trends/{domain_or_brand}` | Api Get Windowed Trends |
-| `GET` | `/api/models/cards` | Api Model Cards |
-| `GET` | `/api/models/review-queue` | Api Get Review Queue |
-| `POST` | `/api/models/review-queue/{item_id}` | Api Resolve Review Item |
-| `GET` | `/api/models/drift` | Api Model Drift |
-| `POST` | `/api/models/predict` | Api Model Predict |
-| `GET` | `/api/hooks/performance` | Api Hook Performance |
-| `GET` | `/api/preferences/{brand_id}` | Api Get Preferences |
-| `PUT` | `/api/preferences/{brand_id}` | Api Edit Preferences |
-| `POST` | `/api/preferences/{brand_id}/signal` | Api Record Preference Signal |
-| `POST` | `/api/preferences/{brand_id}/reset` | Api Reset Preferences |
-| `GET` | `/api/system/status` | Api System Status |
-| `GET` | `/api/evaluation/replay` | Api Offline Replay Evaluation |
-| `POST` | `/api/studio/generate` | Api Studio Generate |
-| `GET` | `/api/studio/scripts` | Api Studio List Scripts |
-| `GET` | `/api/studio/scripts/{script_id}` | Api Studio Get Script |
-| `PUT` | `/api/studio/scripts/{script_id}` | Api Studio Update Script |
-| `POST` | `/api/studio/feedback` | Api Studio Feedback |
+| `POST` | `/api/trends/serve-refresh` | Serve Then Refresh Trends |
+| `GET` | `/api/trends/refresh-status/{brand_id}` | Trend Refresh Status |
+| `GET` | `/api/trends/{domain_or_brand}` | Windowed Trends (7d / 30d) |
+| `GET` | `/api/models/cards` | Model Cards (admin) |
+| `GET` | `/api/models/review-queue` | Review Queue (admin) |
+| `POST` | `/api/models/review-queue/{item_id}` | Resolve Review Item (admin) |
+| `GET` | `/api/models/drift` | Model Drift (admin) |
+| `POST` | `/api/models/predict` | Safe Predict (admin) |
+| `GET` | `/api/hooks/performance` | Hook Performance |
+| `GET` | `/api/system/status` | System Status (admin) |
+| `POST` | `/api/studio/generate` | Creator Studio Generate Script |
+| `GET` | `/api/studio/scripts` | Creator Studio List Scripts |
+| `GET` | `/api/studio/scripts/{script_id}` | Creator Studio Get Script |
+| `PUT` | `/api/studio/scripts/{script_id}` | Creator Studio Update Script |
+| `POST` | `/api/studio/feedback` | Creator Studio Feedback |
 | `POST` | `/api/brand` | Save Brand |
 | `GET` | `/api/brand` | Get Brand |
-| `POST` | `/api/trends` | Get Trends |
-| `POST` | `/api/generate` | Generate Ideas |
+| `POST` | `/api/trends` | Get Trends (budget-governed) |
+| `POST` | `/api/generate` | Generate Ideas (verified) |
 | `GET` | `/api/admin/pipeline/overview` | Admin Pipeline Overview |
 | `POST` | `/api/admin/pipeline/start` | Admin Start Pipeline |
 | `POST` | `/api/admin/pipeline/stop` | Admin Stop Pipeline |
 | `POST` | `/api/admin/pipeline/run-slot` | Admin Run One Slot |
 | `POST` | `/api/admin/pipeline/retrain` | Admin Force Retrain |
 | `POST` | `/api/admin/pipeline/review/{item_id}` | Admin Verify Review Item |
+| `POST` | `/api/admin/pipeline/review/{item_id}/dismiss` | Admin Dismiss Review Item |
 | `GET` | `/` | Root |
 | `GET` | `/api/health` | Health |
+
+### Paused Endpoints (`PAUSED_FEATURES_ENABLED=true` to enable)
+`POST /api/intelligence/plan`, `POST /api/feedback`, `GET /api/model/weights`, `POST /api/competitors/discover`, `POST /api/competitors/confirm`, `GET /api/competitors`, `GET/PUT /api/preferences/{brand_id}`, `POST /api/preferences/{brand_id}/signal`, `POST /api/preferences/{brand_id}/reset`, `GET /api/evaluation/replay`.
 
 ---
 
@@ -400,7 +395,6 @@ This allows the React application to call endpoints such as:
 /api/brand
 /api/trends
 /api/generate
-/api/video
 ```
 
 without directly hardcoding the backend URL throughout the frontend.

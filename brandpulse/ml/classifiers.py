@@ -528,77 +528,62 @@ class ClassifierRegistry:
                 "reason": f"Domain '{domain_key}' is not in the 5 trained domains and no LLM key is configured.",
             }
 
-        if bundle is None:
-            fallback_lbl, fallback_source = self._llm_fallback_classify(task, text, default_label)
-            reason = (
-                "Missing artifact; routed to LLM fallback."
-                if fallback_source == "llm"
-                else "Missing artifact; routed to keyword rule_fallback."
-            )
+        from ml.safe_predict import safe_predict
+
+        pipe: Optional[Pipeline] = bundle["pipeline"] if bundle is not None else None
+        if pipe is None:
+            sp = safe_predict(task=task, text=text, ml_pipe=None)
+            final_lbl = sp["label"] if sp["label"] is not None else default_label
             log_prediction(
                 task=task,
                 text=text,
-                label=fallback_lbl,
-                confidence=0.50,
-                source=fallback_source,
+                label=final_lbl,
+                confidence=sp["confidence"],
+                source=sp["label_source"],
                 model_version=MODEL_VERSION,
                 domain=domain_key,
-                llm_label=fallback_lbl if fallback_source == "llm" else None,
+                llm_label=sp["label"] if sp["label_source"] == "llm_fallback" else None,
                 threshold=self.confidence_threshold,
             )
             return {
-                "label": fallback_lbl,
-                "confidence": 0.50,
-                "source": fallback_source,
-                "reason": reason,
+                "label": final_lbl,
+                "confidence": sp["confidence"],
+                "margin": sp["margin"],
+                "label_source": sp["label_source"],
+                "source": sp["label_source"],
+                "uncertain": sp["uncertain"],
+                "reason": sp["reason"],
+                "version": MODEL_VERSION,
             }
 
-        pipe: Pipeline = bundle["pipeline"]
-        probs = pipe.predict_proba([text])[0]
-        classes = list(pipe.classes_)
-        idx = int(np.argmax(probs))
-        conf = float(probs[idx])
-        label = str(classes[idx])
-
-        if conf < self.confidence_threshold:
-            fallback_lbl, fallback_source = self._llm_fallback_classify(task, text, label)
-            reason = (
-                f"Confidence {conf:.2f} below threshold {self.confidence_threshold:.2f}; routed to LLM."
-                if fallback_source == "llm"
-                else f"Confidence {conf:.2f} below threshold {self.confidence_threshold:.2f}; routed to rule_fallback."
-            )
-            log_prediction(
-                task=task,
-                text=text,
-                label=fallback_lbl,
-                confidence=conf,
-                source=fallback_source,
-                model_version=MODEL_VERSION,
-                domain=domain_key,
-                llm_label=fallback_lbl if fallback_source == "llm" else None,
-                threshold=self.confidence_threshold,
-            )
-            return {
-                "label": fallback_lbl,
-                "confidence": round(conf, 4),
-                "source": fallback_source,
-                "reason": reason,
-            }
-
+        sp = safe_predict(
+            task=task,
+            text=text,
+            ml_pipe=pipe,
+            threshold=self.confidence_threshold,
+        )
+        final_lbl = sp["label"] if sp["label"] is not None else default_label
         log_prediction(
             task=task,
             text=text,
-            label=label,
-            confidence=conf,
-            source="ml",
+            label=final_lbl,
+            confidence=sp["confidence"],
+            source=sp["label_source"],
             model_version=MODEL_VERSION,
             domain=domain_key,
+            llm_label=sp["label"] if sp["label_source"] == "llm_fallback" else sp.get("groq_audit_label"),
             threshold=self.confidence_threshold,
         )
         return {
-            "label": label,
-            "confidence": round(conf, 4),
-            "source": "ml",
+            "label": final_lbl,
+            "confidence": sp["confidence"],
+            "margin": sp["margin"],
+            "label_source": sp["label_source"],
+            "source": sp["label_source"],
+            "uncertain": sp["uncertain"],
+            "sampled_for_disagreement": sp["sampled_for_disagreement"],
+            "disagreed": sp["disagreed"],
+            "reason": sp["reason"],
             "version": MODEL_VERSION,
         }
 

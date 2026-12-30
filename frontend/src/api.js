@@ -92,16 +92,37 @@ export const api = {
     }),
 
   // AI Content Ideas
-  generateIdeas: (brand, trends, excludeTitles = [], creativeAngle = null) =>
-    req('/generate', {
+  generateIdeas: (brand, trends, excludeTitles = [], creativeAngle = null) => {
+    const rawTrends = trends && typeof trends === 'object' ? trends : {}
+    const sanitizedPosts = Array.isArray(rawTrends.posts)
+      ? rawTrends.posts.map((post) => {
+          if (!post || typeof post !== 'object' || !Array.isArray(post.hashtags)) return post
+          const seen = new Set()
+          const cleanedTags = []
+          for (const tag of post.hashtags) {
+            const trimmed = String(tag || '').trim()
+            const key = trimmed.replace(/^#+/, '').toLowerCase()
+            if (!key || seen.has(key)) continue
+            seen.add(key)
+            cleanedTags.push(trimmed.slice(0, 80))
+            if (cleanedTags.length >= 20) break
+          }
+          return { ...post, hashtags: cleanedTags }
+        })
+      : rawTrends.posts
+    const sanitizedTrends = Array.isArray(rawTrends.posts)
+      ? { ...rawTrends, posts: sanitizedPosts }
+      : rawTrends
+    return req('/generate', {
       method: 'POST',
       body: JSON.stringify({
         brand,
-        trends: trends || {},
+        trends: sanitizedTrends,
         exclude_titles: excludeTitles,
         ...(creativeAngle ? { creative_angle: creativeAngle } : {}),
       }),
-    }),
+    })
+  },
 
   // Guardrails & Opportunity Engine
   getGuardPolicy: () =>

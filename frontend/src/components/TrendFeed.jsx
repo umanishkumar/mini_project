@@ -1,4 +1,5 @@
 
+import { lazy, Suspense } from 'react'
 import {
   TrendingUp,
   Users,
@@ -11,15 +12,17 @@ import {
   Activity,
   ExternalLink,
 } from 'lucide-react'
-import IntelligenceRadar from './IntelligenceRadar.jsx'
-import OpportunityMap from './OpportunityMap.jsx'
-import LearnedWeightsPanel from './LearnedWeightsPanel.jsx'
+const ENABLE_PAUSED = import.meta.env.VITE_ENABLE_PAUSED === 'true'
+const IntelligenceRadar = ENABLE_PAUSED ? lazy(() => import('./IntelligenceRadar.jsx')) : null
+const OpportunityMap = ENABLE_PAUSED ? lazy(() => import('./OpportunityMap.jsx')) : null
+const LearnedWeightsPanel = ENABLE_PAUSED ? lazy(() => import('./LearnedWeightsPanel.jsx')) : null
 import WindowedTrendsPanel from './WindowedTrendsPanel.jsx'
 
 function formatNumber(value) {
   const num = Number(value ?? 0)
 
   if (!Number.isFinite(num)) return '0'
+  if (num < 0) return 'Hidden'
 
   if (num >= 1000000) {
     return `${(num / 1000000).toFixed(1)}M`
@@ -331,7 +334,11 @@ export default function TrendFeed({
           </div>
         </div>
         <WindowedTrendsPanel brand={brand} />
-        <LearnedWeightsPanel brandName={brand?.name} />
+        {ENABLE_PAUSED && LearnedWeightsPanel && (
+          <Suspense fallback={null}>
+            <LearnedWeightsPanel brandName={brand?.name} />
+          </Suspense>
+        )}
       </div>
     )
   }
@@ -433,10 +440,14 @@ export default function TrendFeed({
         </div>
 
         <div className="trends-hero-aside">
-          <IntelligenceRadar
-            brandName={brand?.name}
-            signals={visibleTopTags}
-          />
+          {ENABLE_PAUSED && IntelligenceRadar && (
+            <Suspense fallback={null}>
+              <IntelligenceRadar
+                brandName={brand?.name}
+                signals={visibleTopTags}
+              />
+            </Suspense>
+          )}
           <div className="trends-live-card">
             <div className="trends-live-icon">
               <Activity size={17} />
@@ -489,9 +500,17 @@ export default function TrendFeed({
 
       {/* MAIN DASHBOARD */}
       <section className="trends-dashboard-grid">
-        {/* OPPORTUNITY MAP & LEARNED WEIGHTS */}
-        <OpportunityMap opportunities={trends?.opportunities || []} />
-        <LearnedWeightsPanel brandName={brand?.name} brandId={brand?.brand_id} />
+        {/* OPPORTUNITY MAP & LEARNED WEIGHTS (paused behind VITE_ENABLE_PAUSED) */}
+        {ENABLE_PAUSED && OpportunityMap && (
+          <Suspense fallback={null}>
+            <OpportunityMap opportunities={trends?.opportunities || []} />
+          </Suspense>
+        )}
+        {ENABLE_PAUSED && LearnedWeightsPanel && (
+          <Suspense fallback={null}>
+            <LearnedWeightsPanel brandName={brand?.name} brandId={brand?.brand_id} />
+          </Suspense>
+        )}
 
         {/* CONTENT OPPORTUNITY */}
         <div className="trends-dashboard-card trends-opportunity-card">

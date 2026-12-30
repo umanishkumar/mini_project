@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { ArrowRight, Check, Sparkles, Wand2 } from 'lucide-react'
 import { api } from '../api.js'
+import { ALLOWED_TONES as TONES } from '../constants/tones.js'
 
 const ONBOARDING_INDUSTRIES = [
   'Beauty & Skincare',
@@ -9,8 +10,6 @@ const ONBOARDING_INDUSTRIES = [
   'Food & Beverage',
   'Fitness & Wellness',
 ]
-
-const TONES = ['Bold', 'Playful', 'Professional', 'Gen-Z', 'Inclusive', 'Luxury', 'Minimal', 'Friendly']
 
 export default function BrandOnboarding({ brandId, defaultBrandName = '', onConfirmed }) {
   const [brandName, setBrandName] = useState(defaultBrandName)

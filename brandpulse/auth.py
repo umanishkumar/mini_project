@@ -20,7 +20,7 @@ if str(_PKG_DIR) not in sys.path:
     sys.path.insert(0, str(_PKG_DIR))
 
 from fastapi import Depends, HTTPException, Request
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from storage.store import store
 
@@ -40,8 +40,30 @@ _DEFAULT_JWT_SECRET = "brandpulse-dev-jwt-secret-change-in-prod"
 _TOKEN_TTL_SECONDS = 60 * 60 * 24 * 7  # 7 days
 _AUTH_FAIL_WINDOW_SEC = 15 * 60
 _AUTH_FAIL_MAX = 5
+_AUTH_FAIL_IP_MAX = 25
+_AUTH_FAIL_BY_ACCOUNT_IP: dict[str, list[float]] = {}
 _AUTH_FAIL_BY_IP: dict[str, list[float]] = {}
-_AUTH_FAIL_BY_ACCOUNT: dict[str, list[float]] = {}
+
+
+def _auth_fail_window_sec() -> int:
+    try:
+        return max(60, int(os.environ.get("AUTH_LOCKOUT_WINDOW_SEC", str(_AUTH_FAIL_WINDOW_SEC))))
+    except ValueError:
+        return _AUTH_FAIL_WINDOW_SEC
+
+
+def _auth_fail_account_ip_max() -> int:
+    try:
+        return max(1, int(os.environ.get("AUTH_LOCKOUT_ACCOUNT_IP_MAX", str(_AUTH_FAIL_MAX))))
+    except ValueError:
+        return _AUTH_FAIL_MAX
+
+
+def _auth_fail_ip_max() -> int:
+    try:
+        return max(1, int(os.environ.get("AUTH_LOCKOUT_IP_MAX", str(_AUTH_FAIL_IP_MAX))))
+    except ValueError:
+        return _AUTH_FAIL_IP_MAX
 
 
 def extract_client_ip(request: Request) -> str:
@@ -56,39 +78,53 @@ def extract_client_ip(request: Request) -> str:
     return "unknown"
 
 
-def _prune_and_check(bucket: dict[str, list[float]], key: str, now: float) -> bool:
-    cutoff = now - _AUTH_FAIL_WINDOW_SEC
+def _prune_and_check(bucket: dict[str, list[float]], key: str, now: float, limit: int, window: int) -> bool:
+    cutoff = now - window
     ts_list = [t for t in bucket.get(key, []) if t > cutoff]
     bucket[key] = ts_list
-    return len(ts_list) >= _AUTH_FAIL_MAX
+    return len(ts_list) >= limit
+
+
+def _acct_ip_key(account_key: str, client_ip: str) -> str:
+    acct = (account_key or "").strip().lower()
+    ip = (client_ip or "unknown").strip()
+    return f"{acct}|{ip}"
 
 
 def check_auth_rate_limit(account_key: str, client_ip: str) -> None:
     now = time.time()
+    window = _auth_fail_window_sec()
+    acct_ip_limit = _auth_fail_account_ip_max()
+    ip_limit = _auth_fail_ip_max()
     acct = (account_key or "").strip().lower()
+    ip = (client_ip or "unknown").strip()
     with _LOCK:
-        ip_blocked = _prune_and_check(_AUTH_FAIL_BY_IP, client_ip, now)
-        acct_blocked = bool(acct) and _prune_and_check(_AUTH_FAIL_BY_ACCOUNT, acct, now)
-    if ip_blocked or acct_blocked:
+        acct_ip_blocked = bool(acct) and _prune_and_check(
+            _AUTH_FAIL_BY_ACCOUNT_IP, _acct_ip_key(acct, ip), now, acct_ip_limit, window
+        )
+        ip_blocked = _prune_and_check(_AUTH_FAIL_BY_IP, ip, now, ip_limit, window)
+    if acct_ip_blocked or ip_blocked:
+        mins = max(1, window // 60)
         raise HTTPException(
             status_code=429,
-            detail="Too many failed authentication attempts. Try again in 15 minutes.",
+            detail=f"Too many failed authentication attempts. Try again in {mins} minutes.",
         )
 
 
 def record_auth_failure(account_key: str, client_ip: str) -> None:
     now = time.time()
     acct = (account_key or "").strip().lower()
+    ip = (client_ip or "unknown").strip()
     with _LOCK:
-        _AUTH_FAIL_BY_IP.setdefault(client_ip, []).append(now)
+        _AUTH_FAIL_BY_IP.setdefault(ip, []).append(now)
         if acct:
-            _AUTH_FAIL_BY_ACCOUNT.setdefault(acct, []).append(now)
+            _AUTH_FAIL_BY_ACCOUNT_IP.setdefault(_acct_ip_key(acct, ip), []).append(now)
 
 
 def reset_auth_rate_limits() -> None:
     with _LOCK:
         _AUTH_FAIL_BY_IP.clear()
-        _AUTH_FAIL_BY_ACCOUNT.clear()
+        _AUTH_FAIL_BY_ACCOUNT_IP.clear()
 
 
 def is_auth_required() -> bool:
@@ -216,6 +252,13 @@ class SignupRequest(BaseModel):
     password: str = Field(..., min_length=8, max_length=100)
     brand_name: str = Field(..., min_length=2, max_length=60)
 
+    @field_validator("password")
+    @classmethod
+    def _validate_password_strength(cls, v: str) -> str:
+        if len(v) < 8 or not re.search(r"[A-Za-z]", v) or not re.search(r"\d", v):
+            raise ValueError("Password must be at least 8 characters and include at least one letter and one digit.")
+        return v
+
 
 class LoginRequest(BaseModel):
     model_config = ConfigDict(extra="ignore")
@@ -249,15 +292,13 @@ def _save_users(users: dict) -> None:
 
 
 def signup_user(payload: SignupRequest, client_ip: str = "unknown") -> dict:
+    # Signup is never blocked by failed login lockouts.
     key = payload.email_or_username.strip().lower()
-    check_auth_rate_limit(key, client_ip)
     if is_admin_email(key):
-        record_auth_failure(key, client_ip)
         raise HTTPException(status_code=403, detail="Signup is disabled for admin accounts.")
     existing_store = store.find_one("users", {"username_key": key})
     users = _load_users()
     if key in users or existing_store is not None:
-        record_auth_failure(key, client_ip)
         raise HTTPException(status_code=409, detail="Account already exists. Please Sign In.")
 
     salt, pw_hash = _hash_password(payload.password)

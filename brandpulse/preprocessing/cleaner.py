@@ -4,13 +4,69 @@ from __future__ import annotations
 
 import hashlib
 import html
+import os
+import random
 import re
 import unicodedata
 from datetime import datetime, timezone
 from typing import Any, Optional
 
+from quality_checks import append_jsonl, get_audit_sample_path, get_quarantine_path, record_stage_checks
+
 RULES_VERSION = "1.0.0"
 MODEL_VERSION = "1.0.0"
+MIN_CLEAN_LEN = int(os.environ.get("CLEAN_MIN_LEN", "3") or "3")
+MAX_CLEAN_LEN = int(os.environ.get("CLEAN_MAX_LEN", "5000") or "5000")
+AUDIT_SAMPLE_RATE = float(os.environ.get("CLEAN_AUDIT_SAMPLE_RATE", "0.02") or "0.02")
+
+_HINDI_TOKENS = {"hai", "hain", "aur", "nahi", "kya", "bhai", "mera", "mere", "liye", "bahut", "wala", "kaise", "mein", "bhi", "se", "ka", "ki", "ke"}
+
+
+def detect_language(text: str) -> str:
+    """Lightweight deterministic language tagger (no external deps)."""
+    if not text or not text.strip():
+        return "und"
+    dev = sum(1 for c in text if "\u0900" <= c <= "\u097f")
+    ar = sum(1 for c in text if "\u0600" <= c <= "\u06ff")
+    ko = sum(1 for c in text if "\uac00" <= c <= "\ud7af")
+    ja = sum(1 for c in text if "\u3040" <= c <= "\u30ff")
+    zh = sum(1 for c in text if "\u4e00" <= c <= "\u9fff")
+    bn = sum(1 for c in text if "\u0980" <= c <= "\u09ff")
+    latin = sum(1 for c in text if ("a" <= c.lower() <= "z"))
+    total_alpha = dev + ar + ko + ja + zh + bn + latin
+    if total_alpha == 0:
+        return "und"
+    if dev / total_alpha > 0.25:
+        return "hi"
+    if ar / total_alpha > 0.25:
+        return "ar"
+    if ko / total_alpha > 0.25:
+        return "ko"
+    if ja / total_alpha > 0.25:
+        return "ja"
+    if zh / total_alpha > 0.25:
+        return "zh"
+    if bn / total_alpha > 0.25:
+        return "bn"
+    words = set(re.findall(r"[a-z]+", text.lower()))
+    if len(words & _HINDI_TOKENS) >= 2:
+        return "hi-en"
+    return "en"
+
+
+def validate_cleaned_post(proc: dict[str, Any]) -> tuple[bool, Optional[str]]:
+    """Stage 2 Check 1: assert non-empty text, length bounds, and language tag."""
+    txt = str(proc.get("clean_text") or "").strip()
+    if not txt:
+        return False, "empty_after_cleaning"
+    if len(txt) < MIN_CLEAN_LEN:
+        return False, f"too_short ({len(txt)} < {MIN_CLEAN_LEN})"
+    if len(txt) > MAX_CLEAN_LEN:
+        return False, f"too_long ({len(txt)} > {MAX_CLEAN_LEN})"
+    lang = str(proc.get("language") or "").strip()
+    if not lang:
+        return False, "missing_language_tag"
+    return True, None
 
 _ZERO_WIDTH_RE = re.compile(r"[\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]")
 _CONTROL_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
@@ -143,6 +199,7 @@ def preprocess_post(
         "username": clean_caption(raw_post.get("username") or "").lstrip("@").lower() or "unknown",
         "caption": cleaned_caption,
         "clean_text": clean_body,
+        "language": detect_language(clean_body or cleaned_caption),
         "hashtags": tags_set,
         "mentions": mentions,
         "likes": likes,
@@ -163,17 +220,45 @@ def preprocess_post(
     }
 
 
+def _is_idempotent(raw_post: dict[str, Any], first_proc: dict[str, Any], brand_id: Optional[str], rules_version: str, model_version: str) -> bool:
+    """Stage 2 Check 2: running cleaner twice on the same post yields identical output."""
+    second_input = {
+        **raw_post,
+        "caption": first_proc.get("caption"),
+        "hashtags": first_proc.get("hashtags"),
+    }
+    second_proc = preprocess_post(
+        second_input,
+        brand_id=brand_id,
+        rules_version=rules_version,
+        model_version=model_version,
+    )
+    for k in ("caption", "clean_text", "language", "hashtags", "mentions"):
+        if second_proc.get(k) != first_proc.get(k):
+            return False
+    return True
+
+
 def preprocess_batch(
     raw_posts: list[dict[str, Any]],
     brand_id: Optional[str] = None,
     store_instance=None,
     rules_version: str = RULES_VERSION,
     model_version: str = MODEL_VERSION,
+    audit_rng: Optional[random.Random] = None,
 ) -> dict[str, Any]:
-    """Process only new, changed, or version-outdated records from raw_posts -> processed_posts."""
+    """Process only new, changed, or version-outdated records with Stage 2 Checks 1 & 2."""
     processed_items: list[dict[str, Any]] = []
     skipped_unchanged = 0
     reprocessed = 0
+    dropped_count = 0
+    dropped_reasons: dict[str, int] = {}
+    idempotency_ok = 0
+    idempotency_fail = 0
+    audit_sampled = 0
+    rng = audit_rng or random.Random()
+    q_path = get_quarantine_path("stage2_clean")
+    audit_path = get_audit_sample_path("stage2_clean")
 
     for raw in raw_posts or []:
         post_id = raw.get("post_id") or compute_post_id(raw)
@@ -199,6 +284,52 @@ def preprocess_batch(
             rules_version=rules_version,
             model_version=model_version,
         )
+
+        # Stage 2 Check 1: assertions (non-empty text, length bounds, language tag)
+        ok, drop_reason = validate_cleaned_post(proc)
+        if not ok:
+            dropped_count += 1
+            rkey = drop_reason or "unknown"
+            dropped_reasons[rkey] = dropped_reasons.get(rkey, 0) + 1
+            append_jsonl(
+                q_path,
+                {
+                    "stage": "stage2_clean",
+                    "check": "check1",
+                    "post_id": post_id,
+                    "brand_id": proc["brand_id"],
+                    "reason": rkey,
+                    "raw_caption": str(raw.get("caption") or "")[:300],
+                    "dropped_at": datetime.now(timezone.utc).isoformat(),
+                },
+            )
+            if rng.random() < AUDIT_SAMPLE_RATE:
+                audit_sampled += 1
+                append_jsonl(audit_path, {"status": "dropped", "reason": rkey, "post_id": post_id, "raw_caption": str(raw.get("caption") or "")[:300]})
+            continue
+
+        # Stage 2 Check 2: idempotency check
+        if _is_idempotent(enriched_raw, proc, brand_id, rules_version, model_version):
+            idempotency_ok += 1
+        else:
+            idempotency_fail += 1
+            append_jsonl(
+                q_path,
+                {
+                    "stage": "stage2_clean",
+                    "check": "check2_idempotency",
+                    "post_id": post_id,
+                    "brand_id": proc["brand_id"],
+                    "reason": "non_idempotent_cleaner_output",
+                    "dropped_at": datetime.now(timezone.utc).isoformat(),
+                },
+            )
+            continue
+
+        if rng.random() < AUDIT_SAMPLE_RATE:
+            audit_sampled += 1
+            append_jsonl(audit_path, {"status": "kept", "post_id": post_id, "language": proc["language"], "clean_text": proc["clean_text"][:300]})
+
         if store_instance is not None:
             store_instance.upsert_one(
                 "processed_posts",
@@ -208,10 +339,25 @@ def preprocess_batch(
         processed_items.append(proc)
         reprocessed += 1
 
+    if reprocessed > 0 or dropped_count > 0 or idempotency_fail > 0:
+        record_stage_checks(
+            "stage2_clean",
+            check1_passed=reprocessed,
+            check1_failed=dropped_count,
+            check2_passed=idempotency_ok,
+            check2_failed=idempotency_fail,
+            quarantined=dropped_count + idempotency_fail,
+            reasons=list(dropped_reasons.keys()),
+        )
+
     return {
         "processed_posts": processed_items,
         "processed_count": reprocessed,
         "skipped_unchanged": skipped_unchanged,
+        "dropped_count": dropped_count,
+        "dropped_reasons": dropped_reasons,
+        "idempotency_failures": idempotency_fail,
+        "audit_sampled": audit_sampled,
         "rules_version": rules_version,
         "model_version": model_version,
     }

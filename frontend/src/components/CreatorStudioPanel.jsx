@@ -51,7 +51,8 @@ export default function CreatorStudioPanel({ brand, opportunities = [] }) {
   async function handleOpenSavedScript(s) {
     try {
       const res = await api.studioGetScript(s.script_id)
-      setResult(res?.script || res?.record || res || s)
+      const loaded = res?.record || (res && typeof res === 'object' ? res : null) || s
+      setResult(loaded)
     } catch {
       setResult(s)
     }

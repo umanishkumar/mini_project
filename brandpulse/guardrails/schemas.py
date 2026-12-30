@@ -20,6 +20,102 @@ ALLOWED_TONES: tuple[str, ...] = (
     "Friendly",
 )
 
+_TONE_SYNONYM_MAP: dict[str, str] = {
+    "warm": "Friendly",
+    "approachable": "Friendly",
+    "helpful": "Friendly",
+    "conversational": "Friendly",
+    "relatable": "Friendly",
+    "authentic": "Friendly",
+    "kind": "Friendly",
+    "caring": "Friendly",
+    "welcoming": "Friendly",
+    "educational": "Professional",
+    "informative": "Professional",
+    "expert": "Professional",
+    "authoritative": "Professional",
+    "trustworthy": "Professional",
+    "credible": "Professional",
+    "insightful": "Professional",
+    "corporate": "Professional",
+    "serious": "Professional",
+    "analytical": "Professional",
+    "refined": "Luxury",
+    "upscale": "Luxury",
+    "premium": "Luxury",
+    "elegant": "Luxury",
+    "sophisticated": "Luxury",
+    "exclusive": "Luxury",
+    "high-end": "Luxury",
+    "minimalist": "Minimal",
+    "clean": "Minimal",
+    "simple": "Minimal",
+    "understated": "Minimal",
+    "sleek": "Minimal",
+    "modern": "Minimal",
+    "calm": "Minimal",
+    "fun": "Playful",
+    "witty": "Playful",
+    "humorous": "Playful",
+    "cheeky": "Playful",
+    "quirky": "Playful",
+    "energetic": "Playful",
+    "upbeat": "Playful",
+    "creative": "Playful",
+    "vibrant": "Playful",
+    "edgy": "Bold",
+    "confident": "Bold",
+    "daring": "Bold",
+    "fearless": "Bold",
+    "empowering": "Bold",
+    "assertive": "Bold",
+    "ambitious": "Bold",
+    "direct": "Bold",
+    "gen z": "Gen-Z",
+    "genz": "Gen-Z",
+    "youthful": "Gen-Z",
+    "trendy": "Gen-Z",
+    "memey": "Gen-Z",
+    "diverse": "Inclusive",
+    "accessible": "Inclusive",
+    "community": "Inclusive",
+    "empathetic": "Inclusive",
+    "supportive": "Inclusive",
+    "human": "Inclusive",
+}
+
+
+def map_to_allowed_tones(value: Any, max_tones: int = 3, default: str = "Friendly") -> list[str]:
+    """Map free-form tone text/list (e.g. 'Warm & Educational') to canonical ALLOWED_TONES."""
+    if isinstance(value, (list, tuple)):
+        raw_parts = [normalize_text(x) for x in value if normalize_text(x)]
+    elif isinstance(value, str):
+        raw_parts = [normalize_text(x) for x in re.split(r"[,&/;+|]|\band\b", value, flags=re.IGNORECASE) if normalize_text(x)]
+    else:
+        raw_parts = []
+
+    canonical_map = {t.lower(): t for t in ALLOWED_TONES}
+    matched: list[str] = []
+
+    for part in raw_parts:
+        low = part.lower()
+        canon = canonical_map.get(low) or _TONE_SYNONYM_MAP.get(low)
+        if not canon:
+            # Substring match fallback against synonyms and canonical tones
+            for kw, target in {**canonical_map, **_TONE_SYNONYM_MAP}.items():
+                if kw in low:
+                    canon = target
+                    break
+        if canon and canon not in matched:
+            matched.append(canon)
+        if len(matched) >= max_tones:
+            break
+
+    if not matched:
+        fallback_canon = canonical_map.get(default.lower(), "Friendly")
+        return [fallback_canon]
+    return matched
+
 ALLOWED_INDUSTRIES: tuple[str, ...] = (
     "Beauty & Skincare",
     "Fashion & Apparel",
@@ -184,11 +280,33 @@ def _clamp_non_negative_int(v: Any) -> int:
 NonNegInt = Annotated[int, BeforeValidator(_clamp_non_negative_int)]
 
 
+def _trim_dedupe_hashtags(v: Any, max_items: int = 20) -> list[str]:
+    if v is None:
+        return []
+    if isinstance(v, str):
+        items = [normalize_text(x) for x in re.split(r"[,;\s]+", v) if normalize_text(x)]
+    elif isinstance(v, (list, tuple)):
+        items = [normalize_text(x) for x in v if normalize_text(x)]
+    else:
+        return []
+    seen: set[str] = set()
+    out: list[str] = []
+    for raw in items:
+        key = raw.lstrip("#").lower()
+        if not key or key in seen:
+            continue
+        seen.add(key)
+        out.append(raw[:80])
+        if len(out) >= max_items:
+            break
+    return out
+
+
 class TrendPostPayload(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
     caption: CleanStr = Field(default="", max_length=1200)
-    hashtags: list[CleanStr] = Field(default_factory=list, max_length=20)
+    hashtags: Annotated[list[CleanStr], BeforeValidator(_trim_dedupe_hashtags)] = Field(default_factory=list, max_length=20)
     username: CleanStr = Field(default="", max_length=80)
     likes: NonNegInt = Field(default=0, ge=0, le=100_000_000)
     comments: NonNegInt = Field(default=0, ge=0, le=100_000_000)

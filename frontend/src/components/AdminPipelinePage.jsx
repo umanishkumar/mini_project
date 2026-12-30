@@ -147,7 +147,7 @@ export default function AdminPipelinePage() {
     return <div className="p-6 text-sm text-slate-500">Loading admin pipeline dashboard...</div>
   }
 
-  const { pipeline, categories, budget, models, drift, promotion_history, synthetic_ratio_experiment, review_queue } = data
+  const { pipeline, categories, budget, models, stage_checks, safe_predict_stats, sentiment_status, drift, promotion_history, synthetic_ratio_experiment, review_queue } = data
 
   return (
     <div className="space-y-6 pb-10">
@@ -280,6 +280,93 @@ export default function AdminPipelinePage() {
             </div>
           </div>
         </div>
+      </div>
+
+      {/* Per-Stage Check 1 / Check 2 Pass Rates */}
+      <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-base font-semibold text-slate-900 flex items-center gap-2">
+            <CheckCircle2 size={18} className="text-emerald-600" />
+            Workflow Quality Rechecks (Check 1 &amp; Check 2 Pass Rates)
+          </h2>
+          {sentiment_status && sentiment_status !== 'active' && (
+            <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-800">
+              {sentiment_status}
+            </span>
+          )}
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-xs">
+            <thead>
+              <tr className="border-b border-slate-200 text-slate-500">
+                <th className="py-2 pr-3">Stage</th>
+                <th className="py-2 pr-3">Check 1 Pass Rate</th>
+                <th className="py-2 pr-3">Check 2 Pass Rate</th>
+                <th className="py-2 pr-3">Quarantined</th>
+                <th className="py-2 pr-3">Suspicious Runs</th>
+                <th className="py-2 pr-3">Fallbacks</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {Object.entries(stage_checks || {}).map(([stage, sc]) => (
+                <tr key={stage}>
+                  <td className="py-2 pr-3 font-semibold text-slate-800">{stage}</td>
+                  <td className="py-2 pr-3">
+                    {sc.check1_pass_rate_pct !== null && sc.check1_pass_rate_pct !== undefined
+                      ? `${sc.check1_pass_rate_pct}% (${sc.check1_passed}/${sc.check1_total})`
+                      : 'unavailable'}
+                  </td>
+                  <td className="py-2 pr-3">
+                    {sc.check2_pass_rate_pct !== null && sc.check2_pass_rate_pct !== undefined
+                      ? `${sc.check2_pass_rate_pct}% (${sc.check2_passed}/${sc.check2_total})`
+                      : 'unavailable'}
+                  </td>
+                  <td className="py-2 pr-3">{sc.quarantined || 0}</td>
+                  <td className="py-2 pr-3">{sc.suspicious_runs || 0}</td>
+                  <td className="py-2 pr-3">{sc.fallback_count || 0}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+
+        {/* Stage 3 Safe Predict: Fallback & Disagreement Rates */}
+        {safe_predict_stats && (
+          <div className="pt-2 border-t border-slate-100">
+            <div className="text-xs font-semibold text-slate-700 mb-2">
+              Stage 3 Classifier Safety (Fallback &amp; 5% Groq Disagreement Rates — warns above 30%)
+            </div>
+            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4 text-xs">
+              {Object.entries(safe_predict_stats).map(([task, sp]) => (
+                <div
+                  key={task}
+                  className={`rounded-xl border p-3 ${
+                    sp.warning ? 'border-rose-300 bg-rose-50 text-rose-900' : 'border-slate-200 bg-slate-50 text-slate-800'
+                  }`}
+                >
+                  <div className="flex items-center justify-between font-bold uppercase">
+                    <span>{task}</span>
+                    {sp.warning && (
+                      <span className="rounded bg-rose-200 px-1.5 py-0.5 text-[10px] font-bold text-rose-900">
+                        WARNING &gt;30%
+                      </span>
+                    )}
+                  </div>
+                  <div className="mt-1">Fallback rate: <strong>{sp.fallback_rate_pct}%</strong></div>
+                  <div>
+                    Disagreement rate:{' '}
+                    <strong>
+                      {sp.disagreement_rate_pct !== null && sp.disagreement_rate_pct !== undefined
+                        ? `${sp.disagreement_rate_pct}% (n=${sp.disagreement_sampled})`
+                        : 'not sampled yet'}
+                    </strong>
+                  </div>
+                  <div className="text-[11px] text-slate-500">Total predictions: {sp.total_predictions}</div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Per-Category (5 Domains) Post Breakdown */}

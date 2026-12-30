@@ -43,6 +43,7 @@ from guardrails.dependency import guard_input_dependency
 from auth import assert_brand_ownership, get_current_user
 from config import compute_data_mode
 from guardrails.policy import check_policy_text
+from storage.store import store
 from guardrails.schemas import (
     BrandConfig,
     GenerateRequest,
@@ -50,7 +51,8 @@ from guardrails.schemas import (
     normalize_text,
 )
 from ml.critic import critique_ideas
-from phase2_routes import router as phase2_router, set_apify_fetcher
+from feature_flags import paused_features_enabled
+from phase2_routes import paused_router as phase2_paused_router, router as phase2_router, set_apify_fetcher
 from creator_studio.routes import router as studio_router
 
 
@@ -83,7 +85,9 @@ app = FastAPI(
     title="BrandPulse API",
     version="5.0.0",
 )
-app.include_router(intelligence_router)
+if paused_features_enabled():
+    app.include_router(intelligence_router)
+    app.include_router(phase2_paused_router)
 app.include_router(phase2_router)
 app.include_router(studio_router)
 app.include_router(admin_router)
@@ -1916,179 +1920,6 @@ def _build_trend_summary(
         "apify_error": apify_error,
     }
 
-    # ------------------------------------------------------------------
-    # TOP HASHTAGS
-    # ------------------------------------------------------------------
-
-    top_hashtags = [
-        {
-            "hashtag": f"#{tag}",
-            "count": count,
-        }
-        for tag, count in Counter(
-            all_hashtags
-        ).most_common(30)
-    ]
-
-    # ------------------------------------------------------------------
-    # CONTENT THEMES
-    # ------------------------------------------------------------------
-
-    theme_keywords = Counter()
-
-    for post in posts:
-
-        text = (
-            _clean_text(
-                post.get("caption", "")
-            ).lower()
-        )
-
-        words = re.findall(
-            r"[a-zA-Z][a-zA-Z0-9'-]{3,}",
-            text,
-        )
-
-        for word in words:
-
-            if word in STOPWORDS:
-                continue
-
-            if word in GENERIC_PROFILE_WORDS:
-                continue
-
-            theme_keywords[word] += 1
-
-    content_themes = [
-        {
-            "theme": word,
-            "frequency": count,
-        }
-        for word, count in theme_keywords.most_common(
-            20
-        )
-    ]
-
-    # ------------------------------------------------------------------
-    # PROFILE-SPECIFIC GAP
-    # ------------------------------------------------------------------
-
-    profile_terms = _profile_terms(
-        brand
-    )
-
-    hashtag_text = " ".join(
-        all_hashtags
-    )
-
-    profile_gaps = []
-
-    for term in profile_terms:
-
-        if term.lower() not in hashtag_text:
-            profile_gaps.append(term)
-
-    # ------------------------------------------------------------------
-    # RANK POSTS
-    # ------------------------------------------------------------------
-
-    ranked_posts.sort(
-        key=lambda item: (
-            item.get(
-                "engagement_score",
-                0,
-            ),
-            item.get(
-                "profile_relevance",
-                0,
-            ),
-        ),
-        reverse=True,
-    )
-
-    # ------------------------------------------------------------------
-    # DATA MODE
-    # ------------------------------------------------------------------
-
-    data_mode = compute_data_mode(total_posts)
-
-    return {
-        "data_mode": data_mode,
-
-        "total_posts": total_posts,
-
-        "source_post_count": total_posts,
-
-        "live_posts_count": total_posts,
-
-        "searched_hashtags": (
-            searched_hashtags
-        ),
-
-        "top_hashtags": top_hashtags,
-
-        "content_themes": content_themes,
-
-        "profile_terms": profile_terms,
-
-        "profile_gaps": profile_gaps[:20],
-
-        "competitors_detected": [
-            {
-                "name": name,
-                "posts": count,
-            }
-            for name, count in competitor_counts.most_common(
-                20
-            )
-        ],
-
-        "average_likes": (
-            round(
-                total_likes / total_posts,
-                2,
-            )
-            if total_posts
-            else 0
-        ),
-
-        "average_comments": (
-            round(
-                total_comments / total_posts,
-                2,
-            )
-            if total_posts
-            else 0
-        ),
-
-        "average_shares": (
-            round(
-                total_shares / total_posts,
-                2,
-            )
-            if total_posts
-            else 0
-        ),
-
-        "average_views": (
-            round(
-                total_views / total_posts,
-                2,
-            )
-            if total_posts
-            else 0
-        ),
-
-        "top_posts": ranked_posts[:30],
-
-        # ALL real posts are returned.
-        # The frontend can display them without the backend
-        # pretending that only 20 were analyzed.
-        "posts": ranked_posts,
-
-        "apify_error": apify_error,
-    }
-
 
 # =============================================================================
 # BRAND ENDPOINTS
@@ -2220,7 +2051,32 @@ def get_trends(config: BrandConfig):
             ),
         }
 
-    fetched_posts, error = _fetch_apify(search_terms)
+    from budget import check_run_budget, record_apify_run
+    from domains import resolve_domain_key
+
+    domain_key = resolve_domain_key(config.industry or config.name)
+    configured_max = max(1, int(APIFY_RESULTS_PER_HASHTAG) * max(1, len(search_terms)))
+    budget_check = check_run_budget(domain_key, configured_max_items=configured_max)
+    if not budget_check.get("allowed"):
+        error = str(budget_check.get("reason") or "Apify budget limit reached.")
+        fetched_posts = []
+        run_meta = {}
+    else:
+        run_meta = {}
+        fetched_posts, error = _fetch_apify(
+            search_terms,
+            max_items=budget_check.get("max_items"),
+            max_total_charge_usd=budget_check.get("max_total_charge_usd"),
+            run_meta_out=run_meta,
+        )
+        if run_meta.get("run_id") or run_meta.get("usageTotalUsd") is not None:
+            record_apify_run(
+                domain=domain_key,
+                items_returned=int(run_meta.get("items_returned") or len(fetched_posts)),
+                usage_total_usd=run_meta.get("usageTotalUsd"),
+                run_id=run_meta.get("run_id"),
+                status=str(run_meta.get("status") or "SUCCEEDED"),
+            )
 
     print(
         f"[Trend Engine] Apify returned "
@@ -2544,9 +2400,12 @@ def generate_ideas(request: GenerateRequest):
     The number of ideas is flexible; three is not a fixed limit.
     """
     brand = request.brand
-    trends = request.trends or {}
-
-    if not isinstance(trends, dict):
+    raw_trends = request.trends
+    if hasattr(raw_trends, "model_dump"):
+        trends = raw_trends.model_dump()
+    elif isinstance(raw_trends, dict):
+        trends = raw_trends
+    else:
         trends = {}
 
     # Trend information is optional. Never require it to generate ideas.
@@ -2766,133 +2625,142 @@ Return only the JSON array.
         f"optional_posts={len(compact_posts)}",
     )
 
-    try:
+    from idea_verifier import (
+        build_fallback_skeleton,
+        check1_verify_idea,
+        check2_independent_verify,
+        extract_evidence_terms,
+    )
+    from quality_checks import record_stage_checks
+
+    evidence_terms = extract_evidence_terms(trends)
+
+    def _run_and_parse(extra_note: str = "") -> list[dict]:
+        u_prompt = user_prompt + (f"\n\nVERIFIER FEEDBACK (fix these issues): {extra_note}" if extra_note else "")
         raw_response = _call_groq(
             system_prompt=system_prompt,
-            user_prompt=user_prompt,
+            user_prompt=u_prompt,
         )
-
-        print(
-            "[Groq] Raw response length:",
-            len(raw_response),
-        )
-
-        ideas = _extract_json_array(raw_response)
-
-        # Do not enforce an exact idea count.
-        if not isinstance(ideas, list):
-            raise RuntimeError(
-                "Groq did not return a JSON array of ideas."
-            )
-
-        # Keep complete object results; reject malformed entries.
-       
-        # Validate ideas without rejecting them only because optional
-        # metadata such as "source" is missing.
-        valid_ideas = []
-
+        parsed = _extract_json_array(raw_response)
+        if not isinstance(parsed, list):
+            raise RuntimeError("Groq did not return a JSON array of ideas.")
         required_text_fields = [
-            "title",
-            "hook",
-            "concept",
-            "format",
-            "tone",
-            "visual_direction",
-            "caption",
-            "why_it_fits",
+            "title", "hook", "concept", "format", "tone", "visual_direction", "caption", "why_it_fits",
         ]
-
-        allowed_sources = {
-            "brand-profile",
-            "brand-plus-trends",
-            "live-trends",
-        }
-
-        for index, idea in enumerate(ideas):
+        allowed_sources = {"brand-profile", "brand-plus-trends", "live-trends"}
+        out = []
+        for idea in parsed:
             if not isinstance(idea, dict):
-                print(
-                    f"[Groq] Idea {index + 1} rejected: "
-                    "not a JSON object."
-                )
                 continue
-
             if "visual_direction" not in idea and idea.get("image_prompt"):
                 idea["visual_direction"] = idea["image_prompt"]
             idea.pop("viral_score", None)
-
-            # Report exactly which required fields are missing.
-            missing = [
-                field for field in required_text_fields
-                if field not in idea
-                or not isinstance(idea[field], str)
-                or not idea[field].strip()
-            ]
-
-            if missing:
-                print(
-                    f"[Groq] Idea {index + 1} rejected; "
-                    f"missing or invalid fields: {missing}"
-                )
+            if any(f not in idea or not isinstance(idea[f], str) or not idea[f].strip() for f in required_text_fields):
                 continue
-
-            # Hashtags are optional metadata, but the frontend
-            # always receives an array.
-            hashtags = idea.get("hashtags", [])
-
-            if not isinstance(hashtags, list):
-                print(
-                    f"[Groq] Idea {index + 1}: "
-                    "invalid hashtags; using an empty array."
-                )
-                hashtags = []
-
-            idea["hashtags"] = [
-                tag.strip()
-                for tag in hashtags
-                if isinstance(tag, str) and tag.strip()
-            ]
-
-            # Missing or invalid source metadata must not cause
-            # an otherwise complete idea to be discarded.
-            source = idea.get("source")
-
-            if source not in allowed_sources:
+            if idea.get("source") not in allowed_sources:
                 idea["source"] = "brand-profile"
+            out.append(idea)
+        return out
 
-            valid_ideas.append(idea)
+    def _apply_check1(candidates: list[dict]) -> tuple[list[dict], int, int, list[str]]:
+        kept = []
+        passed = 0
+        failed = 0
+        issues_all: list[str] = []
+        for idea in candidates:
+            ok, issues, refs = check1_verify_idea(idea, evidence_terms, max_hashtags=10)
+            idea["evidence_refs"] = refs
+            idea["checks"] = {"check1_passed": ok, "check1_issues": issues, "check2_passed": None}
+            # Policy blocks must never be returned
+            if any(i.startswith("policy_guard_blocked:") for i in issues):
+                failed += 1
+                issues_all.extend(issues)
+                continue
+            if ok:
+                passed += 1
+            else:
+                failed += 1
+                issues_all.extend(issues)
+            kept.append(idea)
+        return kept, passed, failed, issues_all
 
-        if not valid_ideas:
-            print("[Groq] Validation failed.")
-            print("[Groq] Parsed ideas type:", type(ideas).__name__)
-            print("[Groq] Parsed ideas count:",
-                  len(ideas) if isinstance(ideas, list) else "not a list")
-            print("[Groq] Raw response length:", len(raw_response))
-            print("[Groq] Raw response preview:", repr(raw_response[:2500]))
+    try:
+        candidates = _run_and_parse()
+        if not candidates:
+            raise RuntimeError("Groq returned no valid ideas.")
 
-            raise RuntimeError(
-            "Groq returned no valid ideas. "
-            "Check the backend terminal for validation details."
-    )
+        checked_ideas, c1_pass, c1_fail, c1_issues = _apply_check1(candidates)
+        if not checked_ideas:
+            raise RuntimeError("All generated ideas were blocked by Check 1.")
 
-        print(
-            "[Groq] Valid ideas returned:",
-            len(valid_ideas),
-        )
+        # Stage 5 Check 2: independent verifier call (only when evidence exists or verifier responds strictly)
+        verifier_fn = (lambda s, u: _call_groq(system_prompt=s, user_prompt=u)) if evidence_terms else None
+        v_res = check2_independent_verify(checked_ideas, evidence_terms, brand.name, llm_call_fn=verifier_fn)
+        generation_mode = "live"
+
+        # If Check 2 fails, regenerate once
+        if evidence_terms and not v_res.get("supported_by_evidence", True):
+            retry_note = "; ".join(v_res.get("issues") or ["Ideas must reference supplied trend evidence."])
+            retry_candidates = _run_and_parse(extra_note=retry_note)
+            if retry_candidates:
+                checked_retry, r_pass, r_fail, r_issues = _apply_check1(retry_candidates)
+                if checked_retry:
+                    v_res2 = check2_independent_verify(checked_retry, evidence_terms, brand.name, llm_call_fn=verifier_fn)
+                    checked_ideas, c1_pass, c1_fail, c1_issues = checked_retry, r_pass, r_fail, r_issues
+                    v_res = v_res2
+
+        if evidence_terms and not v_res.get("supported_by_evidence", True):
+            fallback = build_fallback_skeleton(brand.model_dump(), evidence_terms, reason="check2_failed_twice")
+            record_stage_checks(
+                "stage5_ideas",
+                check1_passed=c1_pass,
+                check1_failed=c1_fail,
+                check2_passed=0,
+                check2_failed=1,
+                fallback_count=1,
+                reasons=v_res.get("issues") or ["check2_failed_twice"],
+            )
+            return {
+                "status": "success",
+                "model": GROQ_MODEL,
+                "generation_mode": "fallback",
+                "ideas": fallback,
+                "data_mode": data_mode,
+                "evidence_terms": evidence_terms,
+                "verification": v_res,
+            }
+
+        for item in checked_ideas:
+            item["generation_mode"] = generation_mode
+            item["checks"]["check2_passed"] = bool(v_res.get("supported_by_evidence", True))
+            item["checks"]["verifier_used"] = v_res.get("verifier_used")
 
         critiqued = critique_ideas(
-            valid_ideas,
+            checked_ideas,
             brand.model_dump(),
             trends.get("posts") or [],
         )
-        for idx, item in enumerate(critiqued):
+        for item in critiqued:
             item.setdefault("opportunity_score", round(0.5 * item.get("originality", 0.5) + 0.5 * item.get("voice_match", 0.5), 4))
             item.pop("viral_score", None)
+
+        record_stage_checks(
+            "stage5_ideas",
+            check1_passed=c1_pass,
+            check1_failed=c1_fail,
+            check2_passed=1 if v_res.get("supported_by_evidence", True) else 0,
+            check2_failed=0 if v_res.get("supported_by_evidence", True) else 1,
+            reasons=c1_issues[:5],
+        )
 
         return {
             "status": "success",
             "model": GROQ_MODEL,
+            "generation_mode": generation_mode,
             "ideas": critiqued,
             "data_mode": data_mode,
+            "evidence_terms": evidence_terms,
+            "verification": v_res,
         }
 
     except Exception as exc:
@@ -2900,15 +2768,25 @@ Return only the JSON array.
             "[Groq] IDEA GENERATION ERROR:",
             repr(exc),
         )
-
-        raise HTTPException(
-            status_code=502,
-            detail=(
-                "AI idea generation failed. "
-                "No mock ideas were substituted. "
-                f"Details: {str(exc)}"
-            ),
+        fallback = build_fallback_skeleton(brand.model_dump(), evidence_terms, reason=f"{type(exc).__name__}: {exc}")
+        record_stage_checks(
+            "stage5_ideas",
+            check1_passed=0,
+            check1_failed=1,
+            check2_passed=0,
+            check2_failed=1,
+            fallback_count=1,
+            reasons=[type(exc).__name__],
         )
+        return {
+            "status": "success",
+            "model": GROQ_MODEL,
+            "generation_mode": "fallback",
+            "ideas": fallback,
+            "data_mode": data_mode,
+            "evidence_terms": evidence_terms,
+            "verification": {"supported_by_evidence": False, "issues": [str(exc)[:160]], "verifier_used": "fallback"},
+        }
 
 set_apify_fetcher(_fetch_apify)
 

@@ -230,6 +230,9 @@ def run_one_slot(
                 store_instance=db,
                 max_retries=2,
                 backoff_seconds=2.0,
+                requested_count=budget_check.get("max_items"),
+                require_url=True,
+                block_on_suspicious=True,
             )
             slot_summary["collected"] = col_res
             d_stats["new_posts_total"] = int(d_stats.get("new_posts_total") or 0) + int(col_res.get("new_posts") or 0)

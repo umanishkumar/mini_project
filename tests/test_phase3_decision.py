@@ -68,6 +68,7 @@ def test_opportunity_score_includes_sentiment_interest_preference_and_explanatio
         assert k in opp["score_explanations"]
 
 
+@pytest.mark.skip(reason="paused feature")
 def test_preference_profile_lifecycle_and_endpoints(tmp_path: Path):
     pf = tmp_path / "prefs.json"
     bid = "brand_pref_test"
@@ -133,6 +134,7 @@ def test_recommendations_include_all_required_fields_and_mmr():
         assert rec.get(field)
 
 
+@pytest.mark.skip(reason="paused feature")
 def test_offline_replay_evaluation_and_ndcg():
     assert compute_ndcg_at_k([1, 1, 0, 0, 0], k=5) == 1.0
     res = evaluate_offline_replay(k=5, seed=42)

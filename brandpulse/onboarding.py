@@ -8,7 +8,7 @@ import re
 from typing import Any, Callable, Optional
 
 from guardrails.policy import to_system_prompt_rules
-from guardrails.schemas import ALLOWED_TONES, normalize_text
+from guardrails.schemas import ALLOWED_TONES, map_to_allowed_tones, normalize_text
 
 logger = logging.getLogger("brandpulse.onboarding")
 
@@ -132,17 +132,8 @@ def _normalize_dna_payload(raw: dict[str, Any], brand_name: str, description: st
     industry = ind_map.get(ind_raw.lower(), fallback["industry"])
 
     tone_raw = raw.get("tone") or fallback["tone"]
-    if isinstance(tone_raw, list):
-        tone_parts = [normalize_text(x) for x in tone_raw if normalize_text(x)]
-    else:
-        tone_parts = [normalize_text(x) for x in str(tone_raw).split(",") if normalize_text(x)]
-    tone_map = {t.lower(): t for t in ALLOWED_TONES}
-    valid_tones = []
-    for t in tone_parts:
-        canon = tone_map.get(t.lower())
-        if canon and canon not in valid_tones:
-            valid_tones.append(canon)
-    tone = ", ".join(valid_tones[:3]) if valid_tones else fallback["tone"]
+    valid_tones = map_to_allowed_tones(tone_raw, max_tones=3, default=fallback["tone"].split(",")[0].strip())
+    tone = ", ".join(valid_tones)
 
     def _str_list(val: Any, default: list[str], max_items: int = 6) -> list[str]:
         if isinstance(val, list):

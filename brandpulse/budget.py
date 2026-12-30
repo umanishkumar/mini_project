@@ -8,8 +8,10 @@ records every run in a local JSON ledger under BRANDPULSE_DATA_DIR.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
+import re
 import threading
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -19,9 +21,24 @@ import requests
 
 _PKG_DIR = Path(__file__).resolve().parent
 _LOCK = threading.Lock()
+_USER_ID_CACHE: dict[str, str] = {}
+_ACTIVE_APIFY_USER_ID: Optional[str] = None
 
 FREE_PLAN_MONTHLY_USD = 5.0
 NUM_DOMAINS = 5
+
+
+def _data_dir() -> Path:
+    env_dir = os.environ.get("BRANDPULSE_DATA_DIR", "").strip()
+    if env_dir:
+        return Path(env_dir)
+    return _PKG_DIR / "data"
+
+
+def _sanitize_account_id(user_id: Optional[str]) -> str:
+    if not user_id:
+        return ""
+    return re.sub(r"[^A-Za-z0-9_-]", "", str(user_id))[:48]
 
 
 def get_monthly_cap_usd() -> float:
@@ -33,31 +50,82 @@ def get_monthly_cap_usd() -> float:
     return max(0.0, min(FREE_PLAN_MONTHLY_USD, val))
 
 
-def get_ledger_path() -> Path:
-    env_dir = os.environ.get("BRANDPULSE_DATA_DIR", "").strip()
-    if env_dir:
-        return Path(env_dir) / "apify_budget_ledger.json"
-    return _PKG_DIR / "data" / "apify_budget_ledger.json"
+def get_ledger_path(apify_user_id: Optional[str] = None) -> Path:
+    uid = _sanitize_account_id(apify_user_id if apify_user_id is not None else _ACTIVE_APIFY_USER_ID)
+    if uid:
+        return _data_dir() / f"apify_budget_ledger_{uid}.json"
+    return _data_dir() / "apify_budget_ledger.json"
 
 
-def _load_ledger() -> dict[str, Any]:
-    path = get_ledger_path()
+def _token_fingerprint(api_token: str) -> str:
+    # In-memory hash only; never persist the token anywhere.
+    return hashlib.sha256(api_token.encode("utf-8")).hexdigest()[:16]
+
+
+def fetch_apify_user_id(
+    token: Optional[str] = None,
+    http_get: Optional[Callable[..., Any]] = None,
+) -> Optional[str]:
+    """Fetch Apify user id from GET /v2/users/me (never stores or returns the token)."""
+    global _ACTIVE_APIFY_USER_ID
+    api_token = (token if token is not None else os.environ.get("APIFY_API_TOKEN", "")).strip()
+    if not api_token:
+        return None
+    fp = _token_fingerprint(api_token)
+    if http_get is None and fp in _USER_ID_CACHE:
+        _ACTIVE_APIFY_USER_ID = _USER_ID_CACHE[fp]
+        return _ACTIVE_APIFY_USER_ID
+    getter = http_get or requests.get
+    try:
+        resp = getter(
+            "https://api.apify.com/v2/users/me",
+            headers={"Authorization": f"Bearer {api_token}"},
+            timeout=10,
+        )
+        if not getattr(resp, "ok", False):
+            return None
+        body = resp.json()
+        data = body.get("data") if isinstance(body, dict) and isinstance(body.get("data"), dict) else body
+        if not isinstance(data, dict):
+            return None
+        # Only accept if it looks like a user object (has id or username, not just limits fields)
+        uid = _sanitize_account_id(data.get("id") or data.get("username"))
+        if not uid:
+            return None
+        _USER_ID_CACHE[fp] = uid
+        _ACTIVE_APIFY_USER_ID = uid
+        return uid
+    except Exception:
+        return None
+
+
+def _load_ledger(apify_user_id: Optional[str] = None) -> dict[str, Any]:
+    uid = _sanitize_account_id(apify_user_id if apify_user_id is not None else _ACTIVE_APIFY_USER_ID)
+    path = get_ledger_path(uid)
     if not path.exists():
-        return {"runs": [], "last_limits": None}
+        return {"apify_user_id": uid or None, "runs": [], "last_limits": None}
     try:
         with _LOCK:
             data = json.loads(path.read_text(encoding="utf-8"))
         if not isinstance(data, dict):
-            return {"runs": [], "last_limits": None}
+            return {"apify_user_id": uid or None, "runs": [], "last_limits": None}
+        # If stored account differs from active account, start a fresh ledger.
+        stored_uid = _sanitize_account_id(data.get("apify_user_id"))
+        if uid and stored_uid and stored_uid != uid:
+            return {"apify_user_id": uid, "runs": [], "last_limits": None}
+        data.setdefault("apify_user_id", uid or stored_uid or None)
         data.setdefault("runs", [])
         data.setdefault("last_limits", None)
         return data
     except Exception:
-        return {"runs": [], "last_limits": None}
+        return {"apify_user_id": uid or None, "runs": [], "last_limits": None}
 
 
-def _save_ledger(data: dict[str, Any]) -> None:
-    path = get_ledger_path()
+def _save_ledger(data: dict[str, Any], apify_user_id: Optional[str] = None) -> None:
+    uid = _sanitize_account_id(apify_user_id if apify_user_id is not None else data.get("apify_user_id") or _ACTIVE_APIFY_USER_ID)
+    if uid:
+        data["apify_user_id"] = uid
+    path = get_ledger_path(uid)
     path.parent.mkdir(parents=True, exist_ok=True)
     with _LOCK:
         path.write_text(json.dumps(data, indent=2), encoding="utf-8")
@@ -72,6 +140,7 @@ def fetch_apify_limits(
     if not api_token:
         return {"ok": False, "error": "APIFY_API_TOKEN is not set"}
 
+    uid = fetch_apify_user_id(token=api_token, http_get=http_get)
     getter = http_get or requests.get
     try:
         resp = getter(
@@ -101,15 +170,16 @@ def fetch_apify_limits(
 
         parsed = {
             "ok": True,
+            "apify_user_id": uid,
             "spent_usd": round(spent, 6),
             "start_at": start_at,
             "reset_at": reset_at,
             "max_monthly_usd": max_monthly,
             "fetched_at": datetime.now(timezone.utc).isoformat(),
         }
-        ledger = _load_ledger()
+        ledger = _load_ledger(apify_user_id=uid)
         ledger["last_limits"] = parsed
-        _save_ledger(ledger)
+        _save_ledger(ledger, apify_user_id=uid)
         return parsed
     except Exception as exc:
         msg = str(exc)
@@ -156,6 +226,7 @@ def record_apify_run(
     run_id: Optional[str] = None,
     status: str = "SUCCEEDED",
     timestamp: Optional[str] = None,
+    apify_user_id: Optional[str] = None,
 ) -> dict[str, Any]:
     """Append an Apify run record to the local budget ledger."""
     entry = {
@@ -166,9 +237,9 @@ def record_apify_run(
         "items_returned": int(max(0, items_returned)),
         "usageTotalUsd": round(float(usage_total_usd), 6) if usage_total_usd is not None else None,
     }
-    ledger = _load_ledger()
+    ledger = _load_ledger(apify_user_id=apify_user_id)
     ledger["runs"].append(entry)
-    _save_ledger(ledger)
+    _save_ledger(ledger, apify_user_id=apify_user_id)
     return entry
 
 

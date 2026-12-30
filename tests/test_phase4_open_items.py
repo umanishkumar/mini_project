@@ -88,7 +88,7 @@ def test_missing_domain_inference_and_422_domain_required(monkeypatch):
 
     # Infers tech_gadgets from text
     pred = reg.predict_sentiment("Great battery life on this phone!", domain=None)
-    assert pred["source"] in ("ml", "rule_fallback")
+    assert pred["source"] in ("ml", "ml_low_confidence", "llm_fallback")
 
     # Cannot infer from ambiguous text -> raises DomainRequiredError
     with pytest.raises(DomainRequiredError, match="DOMAIN_REQUIRED"):
@@ -108,6 +108,7 @@ def test_offline_replay_marked_simulated():
     assert "Simulated (not real users)" in res["label"]
 
 
+@pytest.mark.skip(reason="paused feature")
 def test_worker_missing_token_exits_and_snapshot_fallback(monkeypatch, tmp_path):
     import api
     import collector

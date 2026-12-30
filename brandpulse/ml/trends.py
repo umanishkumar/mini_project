@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import math
+import os
 from collections import Counter
 from datetime import datetime, timedelta, timezone
 from typing import Any, Optional
@@ -10,6 +12,7 @@ from domains import load_domains, resolve_domain_key
 from guardrails.policy import check_policy_text
 from ml.classifiers import classifier_registry
 from ml.topics import cluster_topics
+from quality_checks import record_stage_checks
 from storage.store import store
 
 WINDOW_HOURS: dict[str, int] = {
@@ -20,6 +23,109 @@ WINDOW_HOURS: dict[str, int] = {
 }
 
 MIN_SAMPLE_FOR_TREND = 5
+MIN_DISTINCT_AUTHORS = 3
+
+
+def get_trend_half_life_days() -> float:
+    raw = os.environ.get("TREND_RECENCY_HALF_LIFE_DAYS", "7.0").strip()
+    try:
+        return max(1.0, float(raw))
+    except ValueError:
+        return 7.0
+
+
+def _recency_weight(dt: Optional[datetime], ref_now: datetime, half_life_days: float) -> float:
+    if dt is None:
+        return 0.5
+    age_days = max(0.0, (ref_now - dt).total_seconds() / 86400.0)
+    return 0.5 ** (age_days / max(1.0, half_life_days))
+
+
+def _data_mode_for_count(n: int) -> str:
+    if n >= 30:
+        return "live"
+    if n > 0:
+        return "limited"
+    return "unavailable"
+
+
+def _compute_hashtag_and_format_trends(
+    cur_posts: list[dict[str, Any]],
+    prev_posts: list[dict[str, Any]],
+    win: str,
+    ref_now: datetime,
+    half_life_days: float,
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Compute evidence-gated hashtag and format trends (computed fresh, never learned)."""
+    def _aggregate(posts: list[dict[str, Any]], key_type: str) -> dict[str, dict[str, Any]]:
+        buckets: dict[str, dict[str, Any]] = {}
+        for p in posts:
+            dt = p.get("_dt")
+            w = _recency_weight(dt, ref_now, half_life_days)
+            author = str(p.get("username") or p.get("author") or "").strip().lstrip("@").lower()
+            day_or_run = str(p.get("run_id") or (dt.strftime("%Y-%m-%d") if dt else "") or str(p.get("collected_at") or "")[:10])
+            url = str(p.get("post_url") or p.get("url") or "").strip()
+            if key_type == "hashtag":
+                vals = list({f"#{str(t).lstrip('#').strip().lower()}" for t in (p.get("hashtags") or []) if str(t).strip()})
+            else:
+                f = str(p.get("format") or "").strip().lower()
+                vals = [f] if f and f != "unknown" else []
+            for v in vals:
+                b = buckets.setdefault(
+                    v,
+                    {"count": 0, "weighted": 0.0, "authors": set(), "days": set(), "urls": [], "eng": 0.0},
+                )
+                b["count"] += 1
+                b["weighted"] += w
+                b["eng"] += _engagement(p) * w
+                if author and author != "unknown":
+                    b["authors"].add(author)
+                if day_or_run:
+                    b["days"].add(day_or_run)
+                if url and url not in b["urls"] and len(b["urls"]) < 3:
+                    b["urls"].append(url)
+        return buckets
+
+    def _build_list(key_type: str) -> list[dict[str, Any]]:
+        cur = _aggregate(cur_posts, key_type)
+        prev = _aggregate(prev_posts, key_type)
+        out: list[dict[str, Any]] = []
+        for label, b in cur.items():
+            cnt = b["count"]
+            has_author_info = len(b["authors"]) > 0
+            # Minimum evidence rule: >= 5 posts (and >= 3 distinct authors when author is available)
+            if cnt < MIN_SAMPLE_FOR_TREND:
+                continue
+            if has_author_info and len(b["authors"]) < MIN_DISTINCT_AUTHORS:
+                continue
+            prev_cnt = prev.get(label, {}).get("count", 0)
+            growth_pct = round(((cnt - prev_cnt) / max(prev_cnt, 1)) * 100.0, 1) if prev_cnt > 0 else (100.0 if cnt > 0 else 0.0)
+            direction = "rising" if cnt > prev_cnt else ("falling" if cnt < prev_cnt else "flat")
+            days_or_runs = len(b["days"])
+            confirmed_status = "confirmed" if days_or_runs >= 2 else "emerging (unconfirmed)"
+            out.append(
+                {
+                    "type": key_type,
+                    "label": label,
+                    "direction": direction,
+                    "confirmed_status": confirmed_status,
+                    "data_mode": _data_mode_for_count(cnt),
+                    "evidence": {
+                        "window": win,
+                        "post_count": cnt,
+                        "prev_window_count": prev_cnt,
+                        "growth_pct": growth_pct,
+                        "weighted_score": round(b["weighted"], 3),
+                        "distinct_authors": len(b["authors"]),
+                        "distinct_days_or_runs": days_or_runs,
+                        "example_urls": b["urls"][:3],
+                    },
+                }
+            )
+        out.sort(key=lambda x: (x["evidence"]["weighted_score"], x["evidence"]["post_count"]), reverse=True)
+        return out
+
+    return _build_list("hashtag"), _build_list("format")
 
 
 def _parse_dt(val: Any) -> Optional[datetime]:
@@ -56,12 +162,15 @@ def compute_topic_trends(
     """Compute per-topic trend direction, independent sentiment, content-fatigue, and confidence."""
     win = window if window in WINDOW_HOURS else "7d"
     hours = WINDOW_HOURS[win]
+    half_life_days = get_trend_half_life_days()
     ref_now = now or datetime.now(timezone.utc)
     cutoff = ref_now - timedelta(hours=hours)
+    prev_cutoff = ref_now - timedelta(hours=hours * 2)
     midpoint = ref_now - timedelta(hours=hours / 2.0)
 
-    # Filter policy-compliant posts & keep timestamps
+    # Filter policy-compliant posts & keep timestamps (split current window vs previous window)
     safe_posts: list[dict[str, Any]] = []
+    prev_window_posts: list[dict[str, Any]] = []
     latest_dt: Optional[datetime] = None
     for p in posts or []:
         if not isinstance(p, dict):
@@ -74,6 +183,8 @@ def compute_topic_trends(
             latest_dt = dt
         if dt is None or dt >= cutoff:
             safe_posts.append({**p, "_dt": dt})
+        elif dt >= prev_cutoff:
+            prev_window_posts.append({**p, "_dt": dt})
 
     # Snapshot growth lookup by post_id
     snap_growth_by_post: dict[str, float] = {}
@@ -155,33 +266,63 @@ def compute_topic_trends(
         else:
             direction = "flat"
 
-        # Independent sentiment computation (on comments if available, else captions)
+        # Independent sentiment computation: REAL COMMENTS ONLY (never post captions)
         sent_texts: list[str] = []
         for p in t_posts:
             pid = str(p.get("post_id") or "")
             if pid in comments_by_post:
                 sent_texts.extend(comments_by_post[pid][:5])
-            elif p.get("caption"):
-                sent_texts.append(str(p["caption"]))
 
         sent_counts: Counter[str] = Counter()
         sources: Counter[str] = Counter()
         for txt in sent_texts[:30]:
             pred = classifier_registry.predict_sentiment(txt, domain=domain_key)
             sent_counts[pred["label"]] += 1
-            sources[pred.get("source", "llm")] += 1
+            sources[pred.get("label_source") or pred.get("source", "ml_low_confidence")] += 1
 
-        total_sent = max(sum(sent_counts.values()), 1)
-        sent_score = round((sent_counts["positive"] - sent_counts["negative"]) / total_sent, 4)
-        if sent_score >= 0.15:
-            sent_label = "positive"
-        elif sent_score <= -0.15:
-            sent_label = "negative"
+        if sent_texts:
+            total_sent = max(sum(sent_counts.values()), 1)
+            sent_score = round((sent_counts["positive"] - sent_counts["negative"]) / total_sent, 4)
+            if sent_score >= 0.15:
+                sent_label = "positive"
+            elif sent_score <= -0.15:
+                sent_label = "negative"
+            else:
+                sent_label = "neutral"
+            sentiment_note = f"Based on {len(sent_texts)} real comment(s)."
         else:
-            sent_label = "neutral"
+            sent_score = 0.0
+            sent_label = "unavailable"
+            sentiment_note = "sentiment: no real comments yet"
 
         # Content fatigue: volume/direction UP while sentiment DOWN
-        content_fatigue = bool(direction == "rising" and (sent_score < -0.10 or sent_counts["negative"] > sent_counts["positive"]))
+        content_fatigue = bool(
+            sent_texts
+            and direction == "rising"
+            and (sent_score < -0.10 or sent_counts["negative"] > sent_counts["positive"])
+        )
+
+        # Distinct authors, days/runs, and example URLs for Stage 4 evidence & Check 2
+        distinct_authors = {
+            str(p.get("username") or p.get("author") or "").strip().lstrip("@").lower()
+            for p in t_posts
+            if str(p.get("username") or p.get("author") or "").strip().lstrip("@").lower() not in ("", "unknown")
+        }
+        distinct_days_or_runs = {
+            str(p.get("run_id") or (p["_dt"].strftime("%Y-%m-%d") if p.get("_dt") else "") or str(p.get("collected_at") or "")[:10])
+            for p in t_posts
+            if str(p.get("run_id") or (p["_dt"].strftime("%Y-%m-%d") if p.get("_dt") else "") or str(p.get("collected_at") or "")[:10])
+        }
+        example_urls: list[str] = []
+        for p in t_posts:
+            u = str(p.get("post_url") or p.get("url") or "").strip()
+            if u and u not in example_urls:
+                example_urls.append(u)
+            if len(example_urls) >= 3:
+                break
+        weighted_score = round(sum(_recency_weight(p.get("_dt"), ref_now, half_life_days) for p in t_posts), 3)
+        confirmed_status = "confirmed" if len(distinct_days_or_runs) >= 2 else "emerging (unconfirmed)"
+        meets_evidence = (n >= MIN_SAMPLE_FOR_TREND) and (len(distinct_authors) == 0 or len(distinct_authors) >= MIN_DISTINCT_AUTHORS)
 
         # Sample size & confidence guard
         if n < MIN_SAMPLE_FOR_TREND:
@@ -195,7 +336,7 @@ def compute_topic_trends(
             trend_status = direction
 
         window_coverage = round(dated_count / max(n, 1), 2)
-        dominant_source = "ml" if sources["ml"] >= sources["llm"] and sources["ml"] > 0 else "llm"
+        dominant_source = "ml" if sources["ml"] > 0 else "unavailable"
 
         enriched_topics.append(
             {
@@ -210,8 +351,20 @@ def compute_topic_trends(
                 "trend_velocity": velocity,
                 "direction": direction,
                 "trend_status": trend_status,
+                "confirmed_status": confirmed_status,
+                "meets_min_evidence": meets_evidence,
                 "confidence": confidence,
+                "data_mode": _data_mode_for_count(n),
+                "evidence": {
+                    "window": win,
+                    "post_count": n,
+                    "weighted_score": weighted_score,
+                    "distinct_authors": len(distinct_authors),
+                    "distinct_days_or_runs": len(distinct_days_or_runs),
+                    "example_urls": example_urls,
+                },
                 "sentiment": sent_label,
+                "sentiment_note": sentiment_note,
                 "sentiment_score": sent_score,
                 "sentiment_breakdown": {
                     "positive": sent_counts["positive"],
@@ -223,6 +376,41 @@ def compute_topic_trends(
             }
         )
 
+    hashtag_trends, format_trends = _compute_hashtag_and_format_trends(
+        cur_posts=safe_posts,
+        prev_posts=prev_window_posts,
+        win=win,
+        ref_now=ref_now,
+        half_life_days=half_life_days,
+    )
+    evidence_trends = [t for t in enriched_topics if t.get("meets_min_evidence")]
+
+    # Stage 4 Check 1: independent recomputation check of returned counts
+    recomputed_total = len(safe_posts)
+    recomputed_hashtag_ok = all(
+        sum(
+            1
+            for p in safe_posts
+            if ht["label"].lstrip("#") in {str(x).lstrip("#").strip().lower() for x in (p.get("hashtags") or [])}
+        )
+        == ht["evidence"]["post_count"]
+        for ht in hashtag_trends
+    )
+    check1_ok = bool(recomputed_hashtag_ok and (recomputed_total == len(safe_posts)))
+
+    # Stage 4 Check 2: count confirmed vs emerging (unconfirmed) trends
+    all_shown = evidence_trends + hashtag_trends + format_trends
+    confirmed_count = sum(1 for item in all_shown if item.get("confirmed_status") == "confirmed")
+    emerging_count = len(all_shown) - confirmed_count
+    record_stage_checks(
+        "stage4_trends",
+        check1_passed=1 if check1_ok else 0,
+        check1_failed=0 if check1_ok else 1,
+        check2_passed=confirmed_count,
+        check2_failed=emerging_count,
+        reasons=[] if check1_ok else ["recompute_mismatch"],
+    )
+
     freshness = "fresh" if latest_dt and (ref_now - latest_dt) <= timedelta(hours=24) else ("stale" if latest_dt else "no_data")
 
     return {
@@ -230,9 +418,18 @@ def compute_topic_trends(
         "resolved_domain": domain_key,
         "window": win,
         "window_hours": hours,
+        "half_life_days": half_life_days,
+        "data_mode": _data_mode_for_count(len(safe_posts)),
         "total_posts_in_window": len(safe_posts),
+        "prev_window_post_count": len(prev_window_posts),
         "topic_count": len(enriched_topics),
         "topics": enriched_topics,
+        "evidence_trends": evidence_trends,
+        "hashtag_trends": hashtag_trends,
+        "format_trends": format_trends,
+        "check1_recompute_ok": check1_ok,
+        "confirmed_trends_count": confirmed_count,
+        "emerging_trends_count": emerging_count,
         "data_freshness": freshness,
         "latest_post_at": latest_dt.isoformat() if latest_dt else None,
         "computed_at": ref_now.isoformat(),

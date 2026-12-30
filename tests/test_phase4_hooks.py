@@ -19,7 +19,7 @@ def test_hook_classifier_loads_and_falls_back(monkeypatch):
         domain="beauty_skincare",
     )
     assert pred["label"] in HOOK_CLASSES
-    assert pred["source"] in ("ml", "rule_fallback")
+    assert pred["source"] in ("ml", "ml_low_confidence", "llm_fallback")
 
     strict = ClassifierRegistry(confidence_threshold=0.9999)
     fb = strict.predict_hook("Weekend restock is live.", domain="beauty_skincare")

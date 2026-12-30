@@ -37,6 +37,8 @@ from ml.monitoring import (
     get_review_queue,
     resolve_review_item,
 )
+from ml.safe_predict import get_safe_predict_summary
+from quality_checks import get_stage_check_summary
 from storage.store import store
 
 _PKG_DIR = Path(__file__).resolve().parent
@@ -200,24 +202,29 @@ def pipeline_overview():
 
         # Evaluate current champion on real gold ONLY if >= 100 rows
         real_gold_eval = None
-        if gold_n >= MIN_REAL_GOLD_ROWS and art_path.exists():
+        gold_stats = None
+        if art_path.exists():
             try:
-                gold_x, gold_y = retrain._load_real_gold(task)
-                pipe = joblib.load(art_path)["pipeline"]
-                real_gold_eval = retrain._eval_pipeline(pipe, gold_x, gold_y, cfg["classes"])
+                gold_x, gold_y, gold_stats = retrain._load_real_gold_with_stats(task)
+                if len(gold_x) >= MIN_REAL_GOLD_ROWS:
+                    pipe = joblib.load(art_path)["pipeline"]
+                    real_gold_eval = retrain._eval_pipeline(pipe, gold_x, gold_y, cfg["classes"])
             except Exception:
                 real_gold_eval = None
 
-        macro_display = (
-            format_real_gold_metric(
+        if task == "sentiment" and gold_n == 0:
+            macro_display = "sentiment: no real comments yet"
+        elif real_gold_eval:
+            macro_display = format_real_gold_metric(
                 real_gold_eval["macro_f1"],
                 real_gold_eval["macro_f1_ci"][0],
                 real_gold_eval["macro_f1_ci"][1],
                 gold_n,
             )
-            if real_gold_eval
-            else f"Not enough real data ({gold_n}/{MIN_REAL_GOLD_ROWS})"
-        )
+            if real_gold_eval.get("excluded_classes"):
+                macro_display += f" (excl. <10 rows: {', '.join(real_gold_eval['excluded_classes'])})"
+        else:
+            macro_display = f"Not enough real data ({gold_n}/{MIN_REAL_GOLD_ROWS})"
 
         models_out[task] = {
             "version": meta.get("version", "1.0.0"),
@@ -226,6 +233,7 @@ def pipeline_overview():
             "real_gold_required": MIN_REAL_GOLD_ROWS,
             "real_gold_macro_f1_display": macro_display,
             "real_gold_eval": real_gold_eval,
+            "gold_stats": gold_stats,
             "metric_origin_synthetic": "SYNTHETIC",
             "synthetic_eval": {
                 "macro_f1": meta.get("macro_f1"),
@@ -268,6 +276,9 @@ def pipeline_overview():
         "categories": categories_out,
         "budget": get_budget_status(),
         "models": models_out,
+        "stage_checks": get_stage_check_summary(),
+        "safe_predict_stats": get_safe_predict_summary(),
+        "sentiment_status": "sentiment: no real comments yet" if count_real_gold_rows("sentiment") == 0 else "active",
         "drift": drift,
         "promotion_history": promo_history,
         "synthetic_ratio_experiment": _read_synthetic_ratio_results(),

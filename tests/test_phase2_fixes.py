@@ -49,8 +49,12 @@ def test_signup_password_min_length_8_and_login_4():
 
     with pytest.raises(ValidationError):
         auth.SignupRequest(email_or_username="alice", password="1234567", brand_name="Acme")
+    with pytest.raises(ValidationError):
+        auth.SignupRequest(email_or_username="alice", password="12345678", brand_name="Acme")
+    with pytest.raises(ValidationError):
+        auth.SignupRequest(email_or_username="alice", password="abcdefgh", brand_name="Acme")
 
-    req = auth.SignupRequest(email_or_username="alice", password="12345678", brand_name="Acme")
+    req = auth.SignupRequest(email_or_username="alice", password="pass1234", brand_name="Acme")
     assert len(req.password) == 8
 
     login_req = auth.LoginRequest(email_or_username="alice", password="1234")

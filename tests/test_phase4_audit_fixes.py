@@ -39,16 +39,18 @@ def test_llm_fallback_calls_groq_when_key_set_and_tags_llm(monkeypatch):
     reg = ClassifierRegistry(confidence_threshold=0.9999)
 
     mock_resp = MagicMock()
-    mock_resp.read.return_value = json.dumps({
+    mock_resp.ok = True
+    mock_resp.status_code = 200
+    mock_resp.headers = {}
+    mock_resp.json.return_value = {
         "choices": [{"message": {"content": '{"label": "positive"}'}}]
-    }).encode("utf-8")
-    mock_resp.__enter__.return_value = mock_resp
-    mock_resp.__exit__.return_value = False
+    }
 
-    with patch("urllib.request.urlopen", return_value=mock_resp) as mock_open:
+    with patch("ml.safe_predict.requests.post", return_value=mock_resp) as mock_post:
         pred = reg.predict_sentiment("Okay product maybe.", domain="tech_gadgets")
-        assert mock_open.called
-        assert pred["source"] == "llm"
+        assert mock_post.called
+        assert pred["label_source"] == "llm_fallback"
+        assert pred["source"] == "llm_fallback"
         assert pred["label"] == "positive"
 
 
@@ -56,12 +58,14 @@ def test_llm_fallback_tags_rule_fallback_when_key_missing_or_call_fails(monkeypa
     monkeypatch.delenv("GROQ_API_KEY", raising=False)
     reg = ClassifierRegistry(confidence_threshold=0.9999)
     pred_no_key = reg.predict_sentiment("Love this gadget!", domain="tech_gadgets")
-    assert pred_no_key["source"] == "rule_fallback"
+    assert pred_no_key["label_source"] == "ml_low_confidence"
+    assert pred_no_key["uncertain"] is True
 
     monkeypatch.setenv("GROQ_API_KEY", "test-groq-key-placeholder")
-    with patch("urllib.request.urlopen", side_effect=RuntimeError("network down")):
+    with patch("ml.safe_predict.requests.post", side_effect=RuntimeError("network down")):
         pred_err = reg.predict_sentiment("Love this gadget!", domain="tech_gadgets")
-        assert pred_err["source"] == "rule_fallback"
+        assert pred_err["label_source"] == "ml_low_confidence"
+        assert pred_err["uncertain"] is True
 
 
 # ---------------------------------------------------------------------------
@@ -140,15 +144,18 @@ def test_auth_401_and_403_ownership(monkeypatch, tmp_path):
         "audience": "Young urban professionals aged 20-35 seeking clean daily skincare.",
         "description": "Cruelty-free botanical skincare formulated for humid weather with zero synthetic fragrance.",
     }).status_code == 401
-    assert client.get("/api/competitors?brand_id=brand_alpha").status_code == 401
-    assert client.get("/api/preferences/brand_alpha").status_code == 401
-    assert client.post("/api/feedback", json={
-        "idea_id": "idea_test_001",
-        "topic_id": "topic_test_001",
-        "action": "approve",
-        "brand_id": "brand_alpha",
-        "brand_name": "Alpha Brand",
-    }).status_code == 401
+    import os
+    paused = os.environ.get("PAUSED_FEATURES_ENABLED", "false").lower() in {"1", "true", "yes", "on"}
+    if paused:
+        assert client.get("/api/competitors?brand_id=brand_alpha").status_code == 401
+        assert client.get("/api/preferences/brand_alpha").status_code == 401
+        assert client.post("/api/feedback", json={
+            "idea_id": "idea_test_001",
+            "topic_id": "topic_test_001",
+            "action": "approve",
+            "brand_id": "brand_alpha",
+            "brand_name": "Alpha Brand",
+        }).status_code == 401
 
     # Sign up two distinct users
     u1 = client.post("/api/auth/signup", json={
@@ -182,15 +189,16 @@ def test_auth_401_and_403_ownership(monkeypatch, tmp_path):
     assert b1 != b2
 
     # User 1 accessing User 2's brand -> 403 Forbidden
-    assert client.get(f"/api/preferences/{b2}", headers=h1).status_code == 403
-    assert client.get(f"/api/competitors?brand_id={b2}", headers=h1).status_code == 403
-    assert client.post("/api/feedback", headers=h1, json={
-        "idea_id": "idea_test_001",
-        "topic_id": "topic_test_001",
-        "action": "approve",
-        "brand_id": b2,
-        "brand_name": "Owner Two Brand",
-    }).status_code == 403
+    if paused:
+        assert client.get(f"/api/preferences/{b2}", headers=h1).status_code == 403
+        assert client.get(f"/api/competitors?brand_id={b2}", headers=h1).status_code == 403
+        assert client.post("/api/feedback", headers=h1, json={
+            "idea_id": "idea_test_001",
+            "topic_id": "topic_test_001",
+            "action": "approve",
+            "brand_id": b2,
+            "brand_name": "Owner Two Brand",
+        }).status_code == 403
     assert client.post("/api/brand", headers=h1, json={
         "brand_id": b2,
         "name": "Owner Two Brand",
@@ -201,8 +209,9 @@ def test_auth_401_and_403_ownership(monkeypatch, tmp_path):
     }).status_code == 403
 
     # User 1 accessing own brand -> 200 OK
-    assert client.get(f"/api/preferences/{b1}", headers=h1).status_code == 200
-    assert client.get(f"/api/competitors?brand_id={b1}", headers=h1).status_code == 200
+    if paused:
+        assert client.get(f"/api/preferences/{b1}", headers=h1).status_code == 200
+        assert client.get(f"/api/competitors?brand_id={b1}", headers=h1).status_code == 200
     r_own = client.post("/api/brand", headers=h1, json={
         "brand_id": b1,
         "name": "Owner One Brand",

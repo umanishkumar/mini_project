@@ -30,17 +30,7 @@ import {
   Zap,
 
 } from 'lucide-react'
-
-const TONES = [
-  'Bold',
-  'Playful',
-  'Professional',
-  'Gen-Z',
-  'Inclusive',
-  'Luxury',
-  'Minimal',
-  'Friendly',
-]
+import { ALLOWED_TONES as TONES } from '../constants/tones.js'
 
 const INDUSTRIES = [
   'Beauty & Skincare',

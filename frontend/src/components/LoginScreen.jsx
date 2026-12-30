@@ -40,9 +40,13 @@ export default function LoginScreen({ onLogin }) {
       setError('Enter a valid email or username (at least 3 characters).')
       return
     }
-    const minPwLen = authTab === 'signup' ? 8 : 4
+    const minPwLen = 8
     if (password.length < minPwLen) {
       setError(`Password must be at least ${minPwLen} characters.`)
+      return
+    }
+    if (authTab === 'signup' && (!/[A-Za-z]/.test(password) || !/\d/.test(password))) {
+      setError('Password must include at least one letter and one digit.')
       return
     }
     if (authTab === 'signup' && brandName.trim().length < 2) {

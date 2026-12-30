@@ -9,6 +9,7 @@ import time
 from datetime import datetime, timezone
 from typing import Any, Callable, Optional
 
+from feature_flags import collect_comments_enabled, paused_features_enabled
 from preprocessing.cleaner import (
     MODEL_VERSION,
     RULES_VERSION,
@@ -17,6 +18,7 @@ from preprocessing.cleaner import (
     compute_post_id,
     preprocess_batch,
 )
+from quality_checks import append_jsonl, get_quarantine_path, record_stage_checks
 from storage.store import store
 
 logger = logging.getLogger("brandpulse.collector")
@@ -157,6 +159,124 @@ def run_per_domain_collection(
     return summary
 
 
+def _parse_iso_dt(val: Any) -> Optional[datetime]:
+    if not val:
+        return None
+    s = str(val).strip()
+    if s.endswith("Z"):
+        s = s[:-1] + "+00:00"
+    try:
+        dt = datetime.fromisoformat(s)
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return dt
+    except Exception:
+        return None
+
+
+def _is_valid_count(val: Any) -> bool:
+    if val is None or val == "":
+        return True
+    if isinstance(val, bool):
+        return False
+    try:
+        n = int(val)
+        return n >= 0
+    except (TypeError, ValueError):
+        return False
+
+
+def validate_raw_item(
+    raw: Any,
+    require_url: bool = False,
+    require_timestamp: bool = False,
+    now: Optional[datetime] = None,
+) -> tuple[bool, list[str]]:
+    """Stage 1 Check 1: validate a single collected item."""
+    if not isinstance(raw, dict):
+        return False, ["item_not_dict"]
+
+    reasons: list[str] = []
+    has_id = any(str(raw.get(k) or "").strip() for k in ("post_id", "id", "shortCode", "shortcode", "code"))
+    url = str(raw.get("post_url") or raw.get("url") or "").strip()
+    if not has_id and not url:
+        reasons.append("missing_id")
+
+    if url:
+        if not (url.startswith("http://") or url.startswith("https://")) or len(url) < 10:
+            reasons.append("invalid_url")
+    elif require_url:
+        reasons.append("missing_url")
+
+    ts_raw = raw.get("published_at") or raw.get("timestamp")
+    if ts_raw is not None and str(ts_raw).strip() != "":
+        dt = _parse_iso_dt(ts_raw)
+        ref_now = now or datetime.now(timezone.utc)
+        if dt is None:
+            reasons.append("invalid_timestamp")
+        elif (dt - ref_now).total_seconds() > 300:
+            reasons.append("future_timestamp")
+    elif require_timestamp:
+        reasons.append("missing_timestamp")
+
+    caption = raw.get("caption")
+    if caption is not None and not isinstance(caption, str):
+        reasons.append("caption_not_text")
+
+    for field in ("likes", "comments", "shares", "views"):
+        if not _is_valid_count(raw.get(field)):
+            reasons.append(f"invalid_{field}_count")
+
+    return len(reasons) == 0, reasons
+
+
+def evaluate_batch_sanity(
+    items: list[dict[str, Any]],
+    requested_count: Optional[int],
+    searched_hashtags: list[str],
+    duplicate_count: int,
+) -> tuple[bool, list[str], dict[str, Any]]:
+    """Stage 1 Check 2: independent batch-level sanity check."""
+    flags: list[str] = []
+    n = len(items)
+    norm_tags = [str(t).lstrip("#").strip().lower() for t in (searched_hashtags or []) if str(t).strip()]
+
+    # Zero-result run
+    if n == 0:
+        flags.append("zero_result_run")
+
+    # Hashtag match share
+    matched = 0
+    if n > 0 and norm_tags:
+        for it in items:
+            it_tags = " ".join(str(x).lstrip("#").lower() for x in (it.get("hashtags") or []))
+            cap = str(it.get("caption") or "").lower()
+            if any(t in it_tags or f"#{t}" in cap or t in cap for t in norm_tags):
+                matched += 1
+        match_share = round(matched / n, 3)
+        if n >= 3 and match_share < 0.25:
+            flags.append(f"low_hashtag_match_share ({match_share:.2f} < 0.25)")
+    else:
+        match_share = 1.0 if n > 0 else 0.0
+
+    # Duplicate ratio
+    dup_ratio = round(duplicate_count / n, 3) if n > 0 else 0.0
+    if n >= 5 and dup_ratio > 0.80:
+        flags.append(f"high_duplicate_ratio ({dup_ratio:.2f} > 0.80)")
+
+    # Returned vs requested sanity
+    if requested_count is not None and requested_count >= 10 and n > int(requested_count * 2.5):
+        flags.append(f"excessive_items_returned ({n} vs requested {requested_count})")
+
+    metrics = {
+        "returned": n,
+        "requested": requested_count,
+        "hashtag_match_share": match_share,
+        "duplicate_ratio": dup_ratio,
+    }
+    return len(flags) == 0, flags, metrics
+
+
 def collect_for_brand(
     brand_id: str,
     brand_name: str,
@@ -165,8 +285,12 @@ def collect_for_brand(
     store_instance=None,
     max_retries: int = 2,
     backoff_seconds: float = 1.0,
+    requested_count: Optional[int] = None,
+    require_url: bool = False,
+    require_timestamp: bool = False,
+    block_on_suspicious: bool = True,
 ) -> dict[str, Any]:
-    """Incrementally collect posts, deduplicate by post_id, record snapshots, and preprocess."""
+    """Incrementally collect posts, run Stage 1 Checks 1 & 2, quarantine invalid items, deduplicate, and preprocess."""
     db = store_instance or store
     collected_at = datetime.now(timezone.utc).isoformat()
 
@@ -175,11 +299,15 @@ def collect_for_brand(
             "status": "skipped",
             "brand_id": brand_id,
             "fetched": 0,
+            "valid_items": 0,
+            "quarantined_count": 0,
             "new_posts": 0,
             "updated_posts": 0,
             "deduped_skipped": 0,
             "snapshots_added": 0,
             "processed_count": 0,
+            "suspicious_run": False,
+            "sanity_flags": [],
             "error": "No fetch function provided.",
             "collected_at": collected_at,
         }
@@ -204,15 +332,104 @@ def collect_for_brand(
             if attempt < max_retries:
                 time.sleep(backoff_seconds * (attempt + 1))
 
+    # Stage 1 Check 1: validate every item; quarantine invalid ones with reasons
+    valid_items: list[dict[str, Any]] = []
+    quarantined_count = 0
+    quarantine_reasons: list[str] = []
+    q_path = get_quarantine_path("stage1_collect")
+
+    for raw in fetched_posts:
+        ok, reasons = validate_raw_item(raw, require_url=require_url, require_timestamp=require_timestamp)
+        if not ok:
+            quarantined_count += 1
+            quarantine_reasons.extend(reasons)
+            append_jsonl(
+                q_path,
+                {
+                    "stage": "stage1_collect",
+                    "check": "check1",
+                    "brand_id": brand_id,
+                    "reasons": reasons,
+                    "item": raw,
+                    "quarantined_at": collected_at,
+                },
+            )
+            continue
+        valid_items.append(raw)
+
+    # Preview duplicate count for Stage 1 Check 2 before writing
+    seen_in_batch: set[str] = set()
+    dup_preview = 0
+    for raw in valid_items:
+        pid = compute_post_id(raw)
+        ch = compute_content_hash(raw)
+        if pid in seen_in_batch:
+            dup_preview += 1
+            continue
+        seen_in_batch.add(pid)
+        existing = db.find_one("raw_posts", {"post_id": pid, "brand_id": brand_id})
+        if existing is not None and existing.get("content_hash") == ch:
+            dup_preview += 1
+
+    sanity_ok, sanity_flags, sanity_metrics = evaluate_batch_sanity(
+        items=valid_items,
+        requested_count=requested_count,
+        searched_hashtags=hashtags,
+        duplicate_count=dup_preview,
+    )
+
+    suspicious_run = (not sanity_ok) and bool(fetched_posts or not last_error)
+    record_stage_checks(
+        "stage1_collect",
+        check1_passed=len(valid_items),
+        check1_failed=quarantined_count,
+        check2_passed=1 if not suspicious_run else 0,
+        check2_failed=1 if suspicious_run else 0,
+        quarantined=quarantined_count,
+        suspicious_runs=1 if suspicious_run else 0,
+        reasons=list(set(quarantine_reasons)) + sanity_flags,
+    )
+
+    if suspicious_run:
+        append_jsonl(
+            q_path,
+            {
+                "stage": "stage1_collect",
+                "check": "check2",
+                "brand_id": brand_id,
+                "suspicious_run": True,
+                "flags": sanity_flags,
+                "metrics": sanity_metrics,
+                "quarantined_at": collected_at,
+            },
+        )
+        if block_on_suspicious:
+            return {
+                "status": "flagged_suspicious",
+                "brand_id": brand_id,
+                "fetched": len(fetched_posts),
+                "valid_items": len(valid_items),
+                "quarantined_count": quarantined_count,
+                "new_posts": 0,
+                "updated_posts": 0,
+                "deduped_skipped": dup_preview,
+                "snapshots_added": 0,
+                "processed_count": 0,
+                "skipped_unchanged": 0,
+                "suspicious_run": True,
+                "sanity_flags": sanity_flags,
+                "sanity_metrics": sanity_metrics,
+                "error": last_error or f"Suspicious run flagged for human review: {', '.join(sanity_flags)}",
+                "collected_at": collected_at,
+            }
+
     new_posts = 0
     updated_posts = 0
     deduped_skipped = 0
     snapshots_added = 0
     raw_batch: list[dict[str, Any]] = []
 
-    for raw in fetched_posts:
-        if not isinstance(raw, dict):
-            continue
+    for raw in valid_items:
         post_id = compute_post_id(raw)
         content_hash = compute_content_hash(raw)
         published_at = str(raw.get("timestamp") or raw.get("published_at") or "").strip() or None
@@ -268,15 +485,71 @@ def collect_for_brand(
         "status": "error" if (last_error and not fetched_posts) else "ok",
         "brand_id": brand_id,
         "fetched": len(fetched_posts),
+        "valid_items": len(valid_items),
+        "quarantined_count": quarantined_count,
         "new_posts": new_posts,
         "updated_posts": updated_posts,
         "deduped_skipped": deduped_skipped,
         "snapshots_added": snapshots_added,
         "processed_count": prep_res["processed_count"],
         "skipped_unchanged": prep_res["skipped_unchanged"],
+        "dropped_in_clean": prep_res.get("dropped_count", 0),
+        "suspicious_run": suspicious_run,
+        "sanity_flags": sanity_flags,
+        "sanity_metrics": sanity_metrics,
         "error": last_error,
         "collected_at": collected_at,
     }
+
+
+def collect_comments_for_posts(
+    post_urls: list[str],
+    domain: str = "other",
+    fetch_comments_fn: Optional[Callable[[list[str], int, float], tuple[list[dict[str, Any]], Optional[str]]]] = None,
+    store_instance=None,
+) -> dict[str, Any]:
+    """Collect REAL Instagram comments ONLY when COLLECT_COMMENTS=true (separate budget cap)."""
+    if not collect_comments_enabled():
+        return {
+            "status": "disabled",
+            "comments_collected": 0,
+            "reason": "COLLECT_COMMENTS is false (sentiment: no real comments yet).",
+        }
+    cap_usd = max(0.05, float(os.environ.get("APIFY_COMMENTS_CAP_USD", "0.50") or "0.50"))
+    max_items = max(1, int(os.environ.get("APIFY_COMMENTS_MAX_ITEMS", "50") or "50"))
+    if fetch_comments_fn is None:
+        return {
+            "status": "skipped",
+            "comments_collected": 0,
+            "reason": "No comment fetcher configured.",
+        }
+    db = store_instance or store
+    comments, err = fetch_comments_fn(post_urls[:10], max_items, cap_usd)
+    stored = 0
+    for c in comments or []:
+        if not isinstance(c, dict):
+            continue
+        txt = str(c.get("text") or c.get("comment") or "").strip()
+        if not txt:
+            continue
+        cid = str(c.get("comment_id") or c.get("id") or f"c_{hash(txt) & 0xffffffff:08x}")
+        db.upsert_one(
+            "comments",
+            {"comment_id": cid},
+            {
+                "comment_id": cid,
+                "post_id": c.get("post_id"),
+                "post_url": c.get("post_url"),
+                "domain": domain,
+                "text": txt,
+                "author": c.get("username") or c.get("author"),
+                "data_origin": "real",
+                "is_comment": True,
+                "collected_at": datetime.now(timezone.utc).isoformat(),
+            },
+        )
+        stored += 1
+    return {"status": "ok" if not err else "error", "comments_collected": stored, "error": err}
 
 
 def start_collector_scheduler(
@@ -334,6 +607,8 @@ class RedditDataSource(SocialDataSource):
     name = "reddit"
 
     def fetch_posts(self, queries: list[str], limit: int = 10) -> tuple[list[dict[str, Any]], Optional[str]]:
+        if not paused_features_enabled():
+            return [], "Reddit source is paused (set PAUSED_FEATURES_ENABLED=true to enable)."
         import json
         import urllib.parse
         import urllib.request

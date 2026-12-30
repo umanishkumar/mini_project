@@ -1,15 +1,14 @@
-"""Global test fixtures: isolate all runtime data writes into a temp directory."""
-
-from __future__ import annotations
+"""Pytest configuration: keep tests offline and data-isolated unless explicitly overridden."""
 
 import os
-from pathlib import Path
-
 import pytest
 
 
-@pytest.fixture(scope="session", autouse=True)
-def isolate_brandpulse_data_dir(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    data_dir = tmp_path_factory.mktemp("brandpulse_runtime_data")
-    os.environ["BRANDPULSE_DATA_DIR"] = str(data_dir)
-    return data_dir
+@pytest.fixture(autouse=True)
+def _no_live_groq_or_apify_in_tests(monkeypatch, tmp_path_factory):
+    # Prevent accidental live Groq/Apify calls during unit tests.
+    monkeypatch.setenv("GROQ_API_KEY", "")
+    monkeypatch.setenv("APIFY_API_TOKEN", "")
+    monkeypatch.setenv("PAUSED_FEATURES_ENABLED", "false")
+    if not os.environ.get("BRANDPULSE_DATA_DIR"):
+        monkeypatch.setenv("BRANDPULSE_DATA_DIR", str(tmp_path_factory.mktemp("bp_data")))

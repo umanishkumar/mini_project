@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Check, Copy, Download, FileText, Film, Sparkles } from 'lucide-react'
 import { api } from '../api.js'
 
-const TONES = ['Professional', 'Bold', 'Playful', 'Gen-Z', 'Inclusive', 'Luxury', 'Minimal', 'Friendly']
+import { ALLOWED_TONES as TONES } from '../constants/tones.js'
 const FORMATS = [
   'YouTube / Long-Form Brand Film',
   'Influencer Product Demo & Review',

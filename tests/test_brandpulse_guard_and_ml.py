@@ -229,8 +229,10 @@ def test_prompt_injection_blocked_on_all_endpoints():
     )
     _assert_422_shape(r_studio, "PROMPT_INJECTION")
 
-    r_intel = client.post("/api/intelligence/plan", json={"user_request": inj})
-    _assert_422_shape(r_intel, "PROMPT_INJECTION")
+    import os
+    if os.environ.get("PAUSED_FEATURES_ENABLED", "false").lower() in {"1", "true", "yes", "on"}:
+        r_intel = client.post("/api/intelligence/plan", json={"user_request": inj})
+        _assert_422_shape(r_intel, "PROMPT_INJECTION")
 
 
 def test_audit_log_never_stores_raw_text():

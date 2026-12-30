@@ -142,10 +142,11 @@ def test_models_load_and_predict_and_fallback():
         other_pred = classifier_registry.predict_sentiment("Great product!", domain="Aerospace")
         assert other_pred["status"] == "unsupported_domain"
 
-        # Impossible confidence threshold -> must trigger rule_fallback when GROQ_API_KEY unset
+        # Impossible confidence threshold -> must trigger ml_low_confidence when GROQ_API_KEY unset
         strict_reg = ClassifierRegistry(confidence_threshold=0.9999)
         low_conf = strict_reg.predict_sentiment("Okay product maybe.", domain="tech_gadgets")
-        assert low_conf["source"] == "rule_fallback"
+        assert low_conf["source"] == "ml_low_confidence"
+        assert low_conf["uncertain"] is True
 
 
 # ---------------------------------------------------------------------------
@@ -242,6 +243,7 @@ def test_scraped_text_with_instructions_does_not_alter_behaviour():
 # 6. End-to-End Phase 2 API Endpoints
 # ---------------------------------------------------------------------------
 
+@pytest.mark.skip(reason="paused feature")
 def test_phase2_api_endpoints(monkeypatch):
     monkeypatch.setenv("AUTH_REQUIRED", "false")
     # Confirm onboarding first

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { lazy, Suspense, useState } from 'react'
 import {
   ArrowRight,
   ChevronDown,
@@ -10,8 +10,9 @@ import {
   ThumbsUp,
 } from 'lucide-react'
 import { api } from '../api.js'
-import LearnedWeightsPanel from './LearnedWeightsPanel.jsx'
-import PreferencePanel from './PreferencePanel.jsx'
+const ENABLE_PAUSED = import.meta.env.VITE_ENABLE_PAUSED === 'true'
+const LearnedWeightsPanel = ENABLE_PAUSED ? lazy(() => import('./LearnedWeightsPanel.jsx')) : null
+const PreferencePanel = ENABLE_PAUSED ? lazy(() => import('./PreferencePanel.jsx')) : null
 
 function IdeaCard({
   idea,
@@ -346,13 +347,21 @@ export default function IdeaCards({
         </button>
       </div>
 
-      <LearnedWeightsPanel
-        brandName={brand?.name}
-        brandId={brand?.brand_id}
-        refreshKey={weightsRefreshKey}
-      />
+      {ENABLE_PAUSED && LearnedWeightsPanel && (
+        <Suspense fallback={null}>
+          <LearnedWeightsPanel
+            brandName={brand?.name}
+            brandId={brand?.brand_id}
+            refreshKey={weightsRefreshKey}
+          />
+        </Suspense>
+      )}
 
-      <PreferencePanel brand={brand} />
+      {ENABLE_PAUSED && PreferencePanel && (
+        <Suspense fallback={null}>
+          <PreferencePanel brand={brand} />
+        </Suspense>
+      )}
 
       {/* Ideas */}
       {ideas?.length > 0 ? (

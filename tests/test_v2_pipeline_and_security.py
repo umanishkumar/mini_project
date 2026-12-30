@@ -104,8 +104,8 @@ def test_live_pipeline_restart_resume_dedupe_and_fault_tolerance(tmp_path, monke
             if dom_key == "tech_gadgets":
                 raise RuntimeError("Simulated 500 error in tech_gadgets")
             return [
-                {"id": f"{dom_key}_1", "caption": f"Fresh post in {dom_key} #trend", "likes": 10},
-                {"id": f"{dom_key}_1", "caption": f"Fresh post in {dom_key} #trend", "likes": 10},
+                {"id": f"{dom_key}_1", "post_url": f"https://instagram.com/p/{dom_key}_1", "caption": f"Fresh post in {dom_key} #skincare #trend", "hashtags": ["#skincare", "#trend"], "likes": 10},
+                {"id": f"{dom_key}_1", "post_url": f"https://instagram.com/p/{dom_key}_1", "caption": f"Fresh post in {dom_key} #skincare #trend", "hashtags": ["#skincare", "#trend"], "likes": 10},
             ], None
         return _fetch
 
@@ -233,6 +233,9 @@ def test_security_fixes_and_guard_status(tmp_path, monkeypatch):
 
 def test_synthetic_ratio_experiment_skips_below_100_gold(tmp_path, monkeypatch):
     monkeypatch.setenv("BRANDPULSE_DATA_DIR", str(tmp_path))
+    empty_gold = tmp_path / "empty_gold"
+    empty_gold.mkdir()
+    monkeypatch.setenv("BRANDPULSE_GOLD_DIR", str(empty_gold))
     from synthetic_ratio_experiment import run_synthetic_ratio_experiment
 
     res = run_synthetic_ratio_experiment(tasks=["category"], min_real_gold=100, save=True)
