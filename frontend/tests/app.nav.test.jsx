@@ -10,14 +10,16 @@ beforeAll(() => {
   window.scrollTo = () => {}
   window.matchMedia = window.matchMedia || (() => ({ matches: false, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} }))
   globalThis.ResizeObserver = globalThis.ResizeObserver || class { observe() {} unobserve() {} disconnect() {} }
-  localStorage.setItem('brandpulse_session', JSON.stringify({ customerName: 'ChaiLab', username: 'chailab', brand_id: 'b1', mode: 'full' }))
+  localStorage.setItem('brandpulse_session', JSON.stringify({ customerName: 'ChaiLab', username: 'chailab', brand_id: 'b1', mode: 'full', is_admin: true }))
 })
 
+const ENABLE_PAUSED = process.env.VITE_ENABLE_PAUSED === 'true'
 const pages = [
-  ['Script Studio', /Generate Long-Form Script/i],
+  ['Script Studio', /Direct Idea \/ Collaboration/i],
   ['Data Status', /Data Pipeline Status/i],
-  ['Competitors', /Competitor Discovery/i],
+  ...(ENABLE_PAUSED ? [['Competitors', /Competitor Discovery/i]] : []),
   ['Models', /Evaluation Cards/i],
+  ['Admin Pipeline', /Live Pipeline Status|Admin Pipeline Access Error/i],
 ]
 
 describe('sidebar navigation opens every page', () => {

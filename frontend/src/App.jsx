@@ -84,7 +84,7 @@ function BrandMark() {
 // SIDEBAR
 // ============================================================
 
-function Sidebar({ step, onNavigate, brand, session, onSwitchMode, onLogout, onOpenPolicy }) {
+function Sidebar({ step, onNavigate, brand, ideas = [], session, onSwitchMode, onLogout, onOpenPolicy }) {
   const baseItems = session?.mode === 'script_only'
     ? NAV_ITEMS.filter((item) => item.id === 5)
     : NAV_ITEMS
@@ -1305,7 +1305,7 @@ export default function App() {
       }
 
       setVideoBlueprint(result.script)
-      setStep(4)
+      setStep(ENABLE_PAUSED ? 4 : 5)
 
       showToast('Your Reel production script is ready.')
     } catch (e) {
@@ -1556,6 +1556,7 @@ export default function App() {
           handleNavigate
         }
         brand={brand || (session ? { name: session.customerName } : null)}
+        ideas={ideas}
         session={session}
         onSwitchMode={handleSwitchMode}
         onLogout={handleLogout}

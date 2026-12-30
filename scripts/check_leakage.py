@@ -64,6 +64,66 @@ def check_split_leakage(
     return result
 
 
+def _load_texts_from_csv(path: Path) -> list[str]:
+    import csv
+
+    if not path.exists():
+        return []
+    out: list[str] = []
+    with path.open("r", encoding="utf-8", newline="") as f:
+        for row in csv.DictReader(f):
+            txt = (row.get("text") or row.get("caption") or row.get("hook") or "").strip()
+            if txt:
+                out.append(txt)
+    return out
+
+
+def load_protected_texts(
+    task: str,
+    gold_dir: Path | None = None,
+    audit_dir: Path | None = None,
+) -> tuple[list[str], list[str]]:
+    """Load gold and audit texts for a task so training never overlaps evaluation."""
+    import os
+
+    env_gold = os.environ.get("BRANDPULSE_GOLD_DIR", "").strip()
+    g_dir = gold_dir or (Path(env_gold) if env_gold else ROOT / "data" / "gold")
+    env_audit = os.environ.get("BRANDPULSE_AUDIT_DIR", "").strip()
+    a_dir = audit_dir or (Path(env_audit) if env_audit else ROOT / "data" / "audit")
+
+    t = (task or "").strip().lower()
+    gold_files = []
+    if g_dir.exists():
+        if t == "sentiment":
+            gold_files.append(g_dir / "real_comments.csv")
+        elif t == "hook":
+            gold_files.append(g_dir / "real_hooks.csv")
+        else:
+            gold_files.append(g_dir / "real_posts.csv")
+    gold_texts: list[str] = []
+    for fp in gold_files:
+        gold_texts.extend(_load_texts_from_csv(fp))
+
+    audit_texts: list[str] = []
+    if a_dir.exists():
+        audit_texts.extend(_load_texts_from_csv(a_dir / f"audit_{t}.csv"))
+    return gold_texts, audit_texts
+
+
+def check_against_gold_and_audit(
+    task: str,
+    train_texts: list[str],
+    gold_dir: Path | None = None,
+    audit_dir: Path | None = None,
+    threshold: float = 0.85,
+) -> dict[str, Any]:
+    """Check training texts against BOTH gold and audit sets; raise LeakageError on overlap."""
+    gold_texts, audit_texts = load_protected_texts(task, gold_dir=gold_dir, audit_dir=audit_dir)
+    res_gold = check_split_leakage(f"{task}:gold", train_texts, gold_texts, threshold=threshold)
+    res_audit = check_split_leakage(f"{task}:audit", train_texts, audit_texts, threshold=threshold)
+    return {"task": task, "gold": res_gold, "audit": res_audit, "passed": True}
+
+
 def run_leakage_gate(threshold: float = 0.85) -> list[dict[str, Any]]:
     sent_tr, sent_gold = build_sentiment_dataset()
     post_tr, post_gold = build_post_datasets()

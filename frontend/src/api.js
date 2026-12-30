@@ -303,6 +303,12 @@ export const api = {
       method: 'POST',
     }),
 
+  labelPendingWithLLM: (maxPosts = 25) =>
+    req('/admin/pipeline/label-pending', {
+      method: 'POST',
+      body: JSON.stringify({ max_posts: maxPosts }),
+    }),
+
   getReviewQueue: (status = 'pending') =>
     req(`/models/review-queue?status=${encodeURIComponent(status)}`),
 

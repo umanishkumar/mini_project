@@ -121,11 +121,46 @@ function IdeaCard({
 
       {/* Content */}
       <div className="idea-content">
-        {idea.topic_label && (
-          <div style={{ fontSize: 11, fontWeight: 600, opacity: 0.78, marginBottom: 4 }}>
-            Topic: {idea.topic_label}
-            {idea.low_confidence ? ' · Low confidence' : ''}
-            {idea.source === 'fallback' ? ' · Safe fallback' : ''}
+        {(idea.topic_label || idea.generation_mode || idea.checks) && (
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, fontSize: 10.5, fontWeight: 600, marginBottom: 6 }}>
+            {idea.topic_label && (
+              <span style={{ opacity: 0.78 }}>Topic: {idea.topic_label}</span>
+            )}
+            {idea.generation_mode && (
+              <span style={{
+                padding: '2px 7px',
+                borderRadius: 999,
+                background: idea.generation_mode === 'fallback' ? 'rgba(245, 158, 11, 0.2)' : 'rgba(16, 185, 129, 0.18)',
+                color: idea.generation_mode === 'fallback' ? '#b45309' : '#047857',
+              }}>
+                {idea.generation_mode === 'fallback' ? 'Safe fallback' : 'Live Groq'}
+              </span>
+            )}
+            {idea.checks?.check1_passed !== undefined && (
+              <span style={{
+                padding: '2px 7px',
+                borderRadius: 999,
+                background: idea.checks.check1_passed ? 'rgba(16, 185, 129, 0.15)' : 'rgba(244, 63, 94, 0.15)',
+                color: idea.checks.check1_passed ? '#047857' : '#be123c',
+              }}>
+                Check 1: {idea.checks.check1_passed ? 'pass' : 'flagged'}
+              </span>
+            )}
+            {idea.checks?.check2_passed !== null && idea.checks?.check2_passed !== undefined && (
+              <span style={{
+                padding: '2px 7px',
+                borderRadius: 999,
+                background: idea.checks.check2_passed ? 'rgba(16, 185, 129, 0.15)' : 'rgba(245, 158, 11, 0.2)',
+                color: idea.checks.check2_passed ? '#047857' : '#b45309',
+              }}>
+                Check 2: {idea.checks.check2_passed ? 'verified' : 'unverified'}
+              </span>
+            )}
+          </div>
+        )}
+        {Array.isArray(idea.evidence_refs) && idea.evidence_refs.length > 0 && (
+          <div style={{ fontSize: 11, opacity: 0.85, marginBottom: 6 }}>
+            <strong>Grounded in:</strong> {idea.evidence_refs.join(', ')}
           </div>
         )}
 
@@ -213,8 +248,9 @@ function IdeaCard({
           </div>
         )}
 
-        {/* Approve / Reject feedback */}
-        <div style={{ display: 'flex', gap: 8, marginBottom: 10 }}>
+        {/* Approve / Reject feedback (only when paused learned-weights feature is enabled) */}
+        {ENABLE_PAUSED && (
+          <div style={{ display: 'flex', gap: 8, marginBottom: 10 }}>
           <button
             type="button"
             disabled={submittingFeedback}
@@ -266,7 +302,8 @@ function IdeaCard({
             <ThumbsDown size={13} />
             Reject
           </button>
-        </div>
+          </div>
+        )}
 
         {/* Action */}
         <button

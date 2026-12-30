@@ -188,8 +188,10 @@ def get_safe_predict_summary() -> dict[str, Any]:
 
 
 def _respect_groq_rate_limit(sleep_fn: Callable[[float], None] = time.sleep) -> bool:
-    """Enforce conservative Groq free-tier limits (RPM=10, RPD=100 defaults; env-overridable)."""
+    """Enforce Groq rate limits only when GROQ_RPD/GROQ_FREE_RPD is explicitly configured."""
     global _LAST_CALL_TS, _CALL_TIMESTAMPS, _DAILY_CALL_COUNT, _DAILY_CALL_DATE
+    if os.environ.get("GROQ_UNLIMITED", "true").strip().lower() in {"1", "true", "yes", "on"} and not os.environ.get("GROQ_FREE_RPD", "").strip():
+        return True
     rpm = max(1, int(os.environ.get("GROQ_FREE_RPM", "10") or "10"))
     rpd = max(1, int(os.environ.get("GROQ_FREE_RPD", "100") or "100"))
     min_interval = float(os.environ.get("GROQ_MIN_INTERVAL_SEC", str(round(60.0 / rpm, 2))) or "6.0")

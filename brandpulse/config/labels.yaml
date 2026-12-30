@@ -1,0 +1,53 @@
+# Config-driven class definitions for BrandPulse classifiers & LLM-consensus labeller.
+# Proposed splits from docs/GOLD_SET_PLAN.md are configured under split_classes and
+# toggled via enable_proposed_splits (or env LABELS_ENABLE_SPLITS=true|false).
+
+version: "2.0.0"
+enable_proposed_splits: true
+
+tasks:
+  sentiment:
+    source_type: comments
+    base_classes:
+      - positive
+      - negative
+      - neutral
+    split_classes: []
+
+  category:
+    source_type: captions
+    base_classes:
+      - educational
+      - promotional
+      - entertainment
+      - opinion_review
+      - personal_story
+    split_classes: []
+
+  format:
+    source_type: captions
+    base_classes:
+      - unboxing
+      - tutorial
+      - comparison
+      - demonstration
+      - talking_head_review
+      - reaction
+      - vlog_storytelling
+      - other
+    split_classes:
+      - showcase_promo
+
+  hook:
+    source_type: hook_first_line
+    base_classes:
+      - question
+      - bold_claim
+      - story
+      - how_to
+      - list_number
+      - curiosity_teaser
+      - challenge_pov
+      - other
+    split_classes:
+      - cta_promo

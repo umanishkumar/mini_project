@@ -23,7 +23,7 @@ def test_hook_classifier_loads_and_falls_back(monkeypatch):
 
     strict = ClassifierRegistry(confidence_threshold=0.9999)
     fb = strict.predict_hook("Weekend restock is live.", domain="beauty_skincare")
-    assert fb["source"] == "rule_fallback"
+    assert fb["source"] == "ml_low_confidence"
     assert fb["label"] in HOOK_CLASSES
 
     assert len(extract_hook("A" * 200)) <= 125

@@ -1165,6 +1165,43 @@
     }
    }
   },
+  "/api/admin/pipeline/label-pending": {
+   "post": {
+    "summary": "Api Label Pending Queue",
+    "description": "Deduplicate pending real post items from the review queue and run them through 2-pass LLM consensus.",
+    "operationId": "api_label_pending_queue_api_admin_pipeline_label_pending_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/LabelPendingRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/api/admin/pipeline/review/{item_id}/dismiss": {
    "post": {
     "summary": "Api Admin Dismiss Review",
@@ -1566,6 +1603,17 @@
     },
     "type": "object",
     "title": "HTTPValidationError"
+   },
+   "LabelPendingRequest": {
+    "properties": {
+     "max_posts": {
+      "type": "integer",
+      "title": "Max Posts",
+      "default": 25
+     }
+    },
+    "type": "object",
+    "title": "LabelPendingRequest"
    },
    "LoginRequest": {
     "properties": {

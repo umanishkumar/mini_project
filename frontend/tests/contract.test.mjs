@@ -74,6 +74,7 @@ const samples = {
   getAdminPipelineOverview: [], startAdminPipeline: [], stopAdminPipeline: [],
   runAdminPipelineSlot: ['tech_gadgets'], forceAdminRetrain: ['category'],
   resolveAdminReview: ['r1', 'educational', 'admin'], dismissAdminReview: ['r1'],
+  labelPendingWithLLM: [25],
 }
 
 const PAUSED_API_METHODS = new Set([

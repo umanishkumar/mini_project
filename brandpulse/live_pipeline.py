@@ -33,7 +33,7 @@ from budget import check_run_budget, get_budget_status, record_apify_run  # noqa
 from collector import collect_for_brand  # noqa: E402
 from config import APIFY_RESULTS_PER_HASHTAG  # noqa: E402
 from domains import load_domains  # noqa: E402
-from labelling import auto_label_posts  # noqa: E402
+from labelling import auto_label_posts, get_consensus_summary, label_posts_consensus_batch  # noqa: E402
 from preprocessing.cleaner import MODEL_VERSION, RULES_VERSION, preprocess_batch  # noqa: E402
 from storage.store import store  # noqa: E402
 from worker import _save_worker_status  # noqa: E402
@@ -244,10 +244,22 @@ def run_one_slot(
 
             # Record Apify run in local ledger if real run_meta was populated
             if run_meta.get("run_id") or run_meta.get("usageTotalUsd") is not None:
+                reported_usd = run_meta.get("usageTotalUsd")
+                if reported_usd is None or float(reported_usd) == 0.0:
+                    try:
+                        from budget import fetch_apify_limits
+                        before_usd = float(budget_check.get("spent_usd") or 0.0)
+                        after_lim = fetch_apify_limits(http_get=http_get_limits)
+                        if after_lim.get("ok"):
+                            delta = max(0.0, float(after_lim.get("spent_usd") or 0.0) - before_usd)
+                            if delta > 0:
+                                reported_usd = delta
+                    except Exception:
+                        pass
                 record_apify_run(
                     domain=selected_key,
                     items_returned=int(run_meta.get("items_returned") or col_res.get("fetched") or 0),
-                    usage_total_usd=run_meta.get("usageTotalUsd"),
+                    usage_total_usd=reported_usd,
                     run_id=run_meta.get("run_id"),
                     status=str(run_meta.get("status") or "SUCCEEDED"),
                 )
@@ -278,32 +290,49 @@ def run_one_slot(
             "skipped_unchanged": clean_res.get("skipped_unchanged", 0),
         }
 
-        # 3. AUTO-LABEL unlabelled real posts for this domain
+        # 3. AUTO-LABEL unlabelled real posts for this domain (Part A: 2-pass batch LLM consensus)
         state["stage"] = "labelling"
         _save_pipeline_state(state)
         proc_domain = [
             p for p in db.find("processed_posts", limit=0)
             if p.get("brand_id") == f"domain_{selected_key}" or p.get("domain") == selected_key
         ]
-        lbl_res = auto_label_posts(
-            proc_domain,
-            domain=selected_key,
-            llm_fn=llm_fn,
-            store_instance=db,
-        )
+        unlabelled = [
+            p for p in proc_domain
+            if p.get("labelled_source") not in ("human_verified", "llm_consensus")
+        ]
+        if llm_fn is not None:
+            lbl_res = auto_label_posts(
+                proc_domain,
+                domain=selected_key,
+                llm_fn=llm_fn,
+                store_instance=db,
+            )
+        else:
+            lbl_res = label_posts_consensus_batch(
+                unlabelled,
+                tasks=("category", "format", "hook"),
+                store_instance=db,
+            )
         slot_summary["labelled"] = lbl_res
         log.info("Labelled domain=%s summary=%s", selected_key, lbl_res)
 
-        # 4. RETRAIN CHECK (only when verified_new >= threshold or drift alert)
+        # 4. RETRAIN CHECK (only when new llm_consensus >= threshold [default 300] or drift alert)
         state["stage"] = "training"
         _save_pipeline_state(state)
         import retrain
 
         retrain_out: dict[str, Any] = {}
         for task in ("sentiment", "category", "format", "hook"):
-            retrain_out[task] = retrain.run_retrain(task=task, force=False, log_mlflow=False)
+            try:
+                retrain_out[task] = retrain.run_retrain(task=task, force=False, log_mlflow=False)
+            except Exception as r_exc:
+                r_msg = _redact_secrets(f"{type(r_exc).__name__}: {r_exc}")
+                log.warning("Retrain skipped/refused for task=%s: %s", task, r_msg)
+                retrain_out[task] = {"status": "refused", "promoted": False, "reasons": [r_msg]}
         slot_summary["retrained"] = retrain_out
         state["retrain_results"] = retrain_out
+        state["last_error"] = None
 
         # Update worker_status.json for compatibility
         _save_worker_status({
@@ -403,13 +432,67 @@ def stop_background_pipeline() -> bool:
     return True
 
 
+def run_nightly_job(
+    domains: Optional[list[str]] = None,
+    store_instance=None,
+) -> dict[str, Any]:
+    """Nightly automated pipeline: collect -> clean -> label -> filter -> train challenger -> gate."""
+    log = _setup_logger()
+    domains_cfg = load_domains()
+    targets = domains or list(domains_cfg.keys())
+    results = []
+    for dom in targets:
+        if dom not in domains_cfg:
+            continue
+        if get_stop_file_path().exists():
+            break
+        res = run_one_slot(domain_key=dom, store_instance=store_instance, skip_sleep=True)
+        results.append(res)
+    summary = {
+        "ran_at": datetime.now(timezone.utc).isoformat(),
+        "domains_processed": len(results),
+        "consensus": get_consensus_summary(),
+        "slots": results,
+    }
+    log.info("Nightly job finished: domains=%d consensus_kept=%d", len(results), summary["consensus"]["rows_kept"])
+    return summary
+
+
+def start_nightly_scheduler(hour_utc: int = 2, minute_utc: int = 0):
+    """Schedule the nightly collect -> label -> filter -> train -> gate job via APScheduler."""
+    try:
+        from apscheduler.schedulers.background import BackgroundScheduler
+
+        sched = BackgroundScheduler(daemon=True, timezone="UTC")
+        sched.add_job(
+            run_nightly_job,
+            "cron",
+            hour=hour_utc,
+            minute=minute_utc,
+            id="brandpulse_nightly_consensus_pipeline",
+            replace_existing=True,
+        )
+        sched.start()
+        return sched
+    except Exception:
+        return None
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="BrandPulse continuous live data & training pipeline")
     parser.add_argument("--once", action="store_true", help="Run a single domain slot and exit")
+    parser.add_argument("--nightly", action="store_true", help="Run one full nightly cycle across all 5 domains")
+    parser.add_argument("--max-slots", type=int, default=None, help="Run up to N slots and exit")
     args = parser.parse_args()
+    if args.nightly:
+        print(json.dumps(run_nightly_job(), indent=2, default=str))
+        return 0
     if args.once:
         res = run_one_slot(skip_sleep=True)
         print(json.dumps(res, indent=2, default=str))
+        return 0
+    if args.max_slots is not None:
+        run_loop(max_slots=args.max_slots, skip_sleep=True)
         return 0
     run_loop(skip_sleep=False)
     return 0

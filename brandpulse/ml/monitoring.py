@@ -76,8 +76,15 @@ def _verified_new_path(path: Optional[Path] = None) -> Path:
 
 
 def allowed_labels(task: str) -> Optional[set[str]]:
-    """Return the valid label set for a supported task, or None if task is unknown."""
+    """Return the valid label set for a supported task (config-driven via labels.yaml), or None if unknown."""
+    from labels_config import get_task_classes
+
     t = (task or "").strip().lower()
+    if t not in ("sentiment", "category", "format", "hook"):
+        return None
+    classes = get_task_classes(t)
+    if classes:
+        return set(classes)
     mapping = {
         "sentiment": set(SENTIMENT_CLASSES),
         "category": set(CATEGORY_CLASSES),

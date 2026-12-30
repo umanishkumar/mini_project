@@ -149,8 +149,17 @@ Examples:
 4. "A full day of high-protein home cooking and meal prep vlog."
 5. "Morning to night fitness & yoga retreat vlog."
 
+### `showcase_promo` *(proposed split from GOLD_SET_PLAN.md — enabled via `brandpulse/config/labels.yaml`)*
+Definition: Static or simple visual product showcase, new drop, price/offer banner, sale announcement, or catalog post with no tutorial or deep review.
+Examples:
+1. "New drop live now: check out our matte ceramic mug in four pastel shades."
+2. "Flat 30% off all winter jackets this weekend — swipe to see sizes."
+3. "Meet the updated 2026 travel pouch now back in stock in black and olive."
+4. "Festive gift box showcase: everything included in our Rs. 1,499 hamper."
+5. "Buy 2 lip tints, get 1 free — offer ends Sunday midnight."
+
 ### `other`
-Definition: Static announcements, Q&A threads, or formats that do not fit the 7 categories above.
+Definition: Announcements, Q&A threads, or formats that do not fit the 8 categories above.
 Examples:
 1. "Quick photo carousel update about restock availability."
 2. "Community Q&A thread: drop your skincare questions below."
@@ -225,8 +234,17 @@ Examples:
 4. "24-hour battery challenge: can this smartwatch survive a weekend trek?"
 5. "POV: Trying spicy street chaat after a month of clean meal prep."
 
+### `cta_promo` *(proposed split from GOLD_SET_PLAN.md — enabled via `brandpulse/config/labels.yaml`)*
+Definition: Opens directly with a call-to-action or promotional prompt such as "Comment LINK", "Link in bio", "DM for price", or "Shop now".
+Examples:
+1. "Comment 'GUIDE' below and I will DM you the full checklist."
+2. "Link in bio to grab the limited-edition matcha starter kit!"
+3. "Follow and comment 'KURTA' for direct shopping links."
+4. "DM us for wholesale pricing and custom festive gift orders."
+5. "Tap the shop link before our midnight flash sale sells out."
+
 ### `other`
-Definition: Simple announcements, greetings, or openers that do not fit the 7 hook types above.
+Definition: Simple greetings, hashtag-only openers, or lines that do not fit the 8 hook types above.
 Examples:
 1. "Happy Diwali from our entire studio team!"
 2. "Weekend restock is now live on our website."

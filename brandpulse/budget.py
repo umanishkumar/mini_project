@@ -327,7 +327,8 @@ def check_run_budget(
 def get_budget_status(now: Optional[datetime] = None) -> dict[str, Any]:
     """Return full budget & usage summary for the admin dashboard."""
     cap = get_monthly_cap_usd()
-    ledger = _load_ledger()
+    uid = _ACTIVE_APIFY_USER_ID or fetch_apify_user_id()
+    ledger = _load_ledger(apify_user_id=uid)
     runs = ledger.get("runs") or []
     last_limits = ledger.get("last_limits") or {}
 
